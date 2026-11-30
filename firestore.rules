@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only people whose email has a document in /admins can read or write anything.
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
+    }
+    match /admins/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+    }
+    match /{document=**} {
+      allow read, write: if allowed();
+    }
+  }
+}

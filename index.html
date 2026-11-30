@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARX Sales Operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&family=Cairo:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm back-office ledger for a sales-ops lead; numbers first, no decoration.
+   IDEA: the company's own deal register and payout statement, in ARX letterhead colours.
+   PICTURE: the working tables and the commission statement themselves.
+   COLOUR and TYPE: ARX navy field, amber accent, white paper; Poppins headings, Inter body.
+   LAYOUT: navy top bar with tabs; each tab one working surface; drawer form for a deal. */
+:root{color-scheme:light dark;--navy:#0F5B8E;--navy2:#0b4570;--amber:#E3A22C;
+--bg:light-dark(#f4f6f9,#0f1720);--paper:light-dark(#fff,#16212d);--ink:light-dark(#1F2A36,#e6ebf1);
+--mute:light-dark(#6B7480,#9aa6b4);--line:light-dark(#dfe4ea,#273443);--soft:light-dark(#eef3f8,#1c2a38);
+--ok:light-dark(#1d7a4d,#5fcf95);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Poppins,Inter,sans-serif;margin:0;line-height:1.15}
+h2{font-size:22px;font-weight:600}h3{font-size:16px;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+.top{background:var(--navy);color:#fff;padding:0 max(3vw,14px);display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.top img{height:34px;margin:10px 0}
+.top .ttl{font-family:Poppins;font-weight:600;font-size:15px;opacity:.9;border-left:1px solid #ffffff44;padding-left:16px}
+nav{display:flex;gap:2px;margin-left:auto;overflow-x:auto}
+nav a{flex:none;color:#d7e6f2;text-decoration:none;padding:16px 12px;border-bottom:3px solid transparent;white-space:nowrap;font-weight:500}
+nav a.on{color:#fff;border-bottom-color:var(--amber)}
+main{padding:24px max(3vw,14px) 60px;max-width:1360px;margin:0 auto}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.bar h2{margin-right:auto}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:0 14px;min-height:40px;cursor:pointer;font-weight:500}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.amb{background:var(--amber);border-color:var(--amber);color:#1b1b1b}
+.btn.dng{color:var(--bad)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+input:not([type]),input[type=search],input[type=email],textarea{unicode-bidi:plaintext;text-align:start}
+input,select,textarea{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi .l{font-size:12px;color:var(--mute);font-weight:600}
+.kpi .v{font-family:Poppins;font-size:clamp(22px,2.4vw,28px);font-weight:600;color:light-dark(var(--navy),#7fc0ee);white-space:nowrap}
+.kpi .v small{font-size:13px;color:var(--amber);margin-left:4px}
+.kpi .s{font-size:12px;color:var(--mute)}
+.kpi.hero{background:var(--navy);border-color:var(--navy);color:#fff}.kpi.hero .v{color:#fff}.kpi.hero .l,.kpi.hero .s{color:#cfe0ee}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:12px}
+.rows{display:grid;gap:7px;margin-top:10px}
+.row{display:grid;grid-template-columns:minmax(90px,34%) 1fr;gap:10px;align-items:center;font-size:13px}
+.row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{display:flex;height:18px;align-items:center;gap:6px}
+.track .seg{height:100%;display:flex}.track .seg i{display:block;height:100%}
+.track b{font-weight:500;color:var(--mute);white-space:nowrap;font-size:12px}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--paper);position:sticky;top:0}
+td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr.click{cursor:pointer}tbody tr.click:hover td{background:var(--soft)}
+tfoot td{font-weight:600;border-top:2px solid var(--amber)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--soft);font-weight:500}
+.pill i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.mute{color:var(--mute)}.small{font-size:12px}
+.note{background:light-dark(#fff6e3,#2b2312);border:1px solid light-dark(#f1d79c,#5a4618);padding:12px 14px;border-radius:10px;margin-bottom:14px;font-size:14px}
+.empty{padding:40px 16px;text-align:center;color:var(--mute)}
+.drawer{position:fixed;inset:0;background:#0007;display:none;z-index:20;justify-content:flex-end}
+.drawer.open{display:flex}
+.drawer .panel{background:var(--bg);width:min(760px,100%);height:100%;overflow:auto;padding:20px 22px 90px;box-shadow:-10px 0 30px #0004}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 14px}
+.form label{display:grid;gap:4px;align-content:start;font-size:12px;font-weight:600;color:var(--mute)}
+.form fieldset{grid-column:1/-1;border:0;border-top:1px solid var(--line);padding:14px 0 0;margin:6px 0 0;display:grid;grid-template-columns:inherit;gap:inherit;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.form legend{font-family:Poppins;font-weight:600;color:var(--ink);font-size:14px;padding-right:8px}
+.form .wide{grid-column:1/-1}
+.calc{grid-column:1/-1;background:var(--paper);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.foot{position:sticky;bottom:-90px;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;z-index:30;display:none}
+.chk{width:20px;height:20px;min-height:0;accent-color:var(--navy)}
+details.person{border-bottom:1px solid var(--line)}
+details.person summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(140px,2fr) repeat(6,minmax(80px,1fr));gap:8px;padding:10px 8px;align-items:center;font-size:13.5px}
+details.person summary::-webkit-details-marker{display:none}
+details.person[open] summary{background:var(--soft)}
+.phead{display:grid;grid-template-columns:minmax(140px,2fr) repeat(6,minmax(80px,1fr));gap:8px;padding:8px;font-size:12px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line)}
+.phead span:not(:first-child),details.person summary span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.lines{padding:4px 8px 12px 24px}
+@media(max-width:700px){details.person summary,.phead{grid-template-columns:1fr 1fr 1fr}.hide-s{display:none}nav a{padding:12px 9px}.top .ttl{display:none}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="shim.js"></script>
+</head>
+<body>
+<header class="top">
+  <img id="logo" alt="ARX Development">
+  <span class="ttl">Sales Operations</span>
+  <nav id="nav">
+    <a href="#dashboard">Dashboard</a><a href="#deals">Deals</a><a href="#clients">Clients</a><a href="#commissions">Commissions</a><a href="#team">Team &amp; brokers</a><a href="#policy">Policy</a>
+  </nav>
+</header>
+<main id="main"><div class="empty">Loading your data…</div></main>
+
+<div class="drawer" id="drawer"><div class="panel" id="panel"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const LOGO = "data:image/png;base64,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";
+document.getElementById('logo').src = LOGO;
+
+const STATUSES = ['Hold','Deposit','Reserved','Contract in Progress','Contracted','Cancelled'];
+const EARNED = ['Contracted'];
+const earned = d => EARNED.includes(d.status);
+const SCOL = {'Contracted':'#0F5B8E','Contract in Progress':'#4C9BD1','Reserved':'#8FC1E3','Deposit':'#E3A22C','Hold':'#D6E3EE','Cancelled':'#C3C8CE'};
+const PIPE = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
+const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker'};
+const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
+  f:{month:'',project:'',q:'',status:'',sales:'',manager:'',director:''}, cm:{month:'',role:''}};
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { if (v === null || v === undefined || v === '') return 0; const n = +String(v).replace(/,/g,''); return isFinite(n) ? n : 0; };
+const fm = v => num(v).toLocaleString('en-US',{maximumFractionDigits:0});
+const fM = v => (num(v)/1e6).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const fM2 = v => (num(v)/1e6).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = v => (num(v)*100).toLocaleString('en-US',{maximumFractionDigits:2}) + '%';
+const fd = s => { if(!s) return '—'; const d = new Date(s+'T00:00:00Z'); return isNaN(d)?'—':d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}); };
+const mLabel = m => { if(!m) return 'All months'; const d=new Date(m+'-01T00:00:00Z'); return d.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}); };
+const list = v => Array.isArray(v) ? v.filter(Boolean) : (v ? [v] : []);
+const plural = (n,w) => `${(+n).toLocaleString('en-US',{maximumFractionDigits:1})} ${w}${n==1?'':'s'}`;
+function toast(t){ const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',2600); }
+
+/* ---------- commission engine ---------- */
+const dealMonth = d => (d.contract_date || d.reservation_date || '').slice(0,7);
+const resMonth = d => (d.reservation_date || d.contract_date || '').slice(0,7);
+function policy(){ return S.policy || {sales:{indirect:0,direct:0,personal:0,inc:0},manager:{com:0,inc:0},director:{com:0,inc:0}}; }
+const saleType = d => (d.channel==='Employee' || (d.broker||'').trim().toLowerCase()==='employee') ? 'employee' : (d.broker||'').trim().toLowerCase()==='personal' ? 'personal' : d.channel==='Direct' ? 'direct' : 'indirect';
+const TYPE = {indirect:'Indirect',direct:'Direct',personal:'Personal',employee:'Employee (no commission)'};
+function salesRate(P,d){ const s=P.sales||{}; const t=saleType(d); return {com: num(s[t] ?? s.com), inc: num(s.inc)}; }
+function lines(d){
+  if (!earned(d) || saleType(d)==='employee') return [];
+  const P = policy(), price = num(d.selling_price), out = [], month = dealMonth(d);
+  for (const [role,key] of [['sales','sales'],['manager','managers'],['director','directors']]) {
+    const ppl = list(d[key]); if (!ppl.length) continue;
+    const share = 1/ppl.length, rate = role==='sales' ? salesRate(P,d) : (P[role] || {com:0,inc:0});
+    for (const p of ppl) out.push({deal:d, role, name:p, share, base:price*share, com:price*share*num(rate.com), inc:price*share*num(rate.inc), month});
+  }
+  if (d.broker && (num(d.broker_com) || num(d.broker_inc)) && d.channel !== 'Direct')
+    out.push({deal:d, role:'broker', name:d.broker, share:1, base:price, com:price*num(d.broker_com), inc:price*num(d.broker_inc), month});
+  for (const l of out) l.key = `${l.role}|${l.name}`, l.paid = (d.paid||{})[l.key] || '';
+  return out;
+}
+const allLines = () => S.deals.flatMap(lines);
+
+/* ---------- data ---------- */
+async function start(){
+  const db = await claude.use('db');
+  S.dl = await claude.use('downloads'); S.assets = await claude.use('assets');
+  if (!db) { $('#main').innerHTML = '<div class="empty">The database isn\'t available in this view. Open the system from your Claude account to see and edit deals.</div>'; return; }
+  S.db = db;
+  const timer = setTimeout(()=>{ if(!S.loaded.deals) $('#main').innerHTML='<div class="empty">Still waiting for the database… check your connection.</div>'; },10000);
+  const sub = (path, key) => db.collection(path).onSnapshot(snap => {
+    S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
+    if (key==='deals') clearTimeout(timer); render();
+  }, e => { S.loaded[key]=true; toast('Could not load '+key+': '+e.code); render(); });
+  sub('deals','deals'); sub('people','people'); sub('brokers','brokers'); sub('clients','clients');
+  db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
+}
+
+async function save(path, data){
+  try { await S.db.doc(path).set(data); return true; }
+  catch(e){ toast(e.code==='quota_exceeded' ? 'Storage is full – delete old records.' : e.code==='invalid_argument' ? 'Only the owner can change data.' : 'Save failed: '+e.code); return false; }
+}
+async function del(path){ try { await S.db.doc(path).delete(); return true; } catch(e){ toast('Delete failed: '+e.code); return false; } }
+
+/* ---------- routing ---------- */
+const VIEWS = {dashboard, deals, clients, commissions, team, policyView};
+function route(){ const h=(location.hash||'#dashboard').slice(1); return {dashboard:1,deals:1,clients:1,commissions:1,team:1,policy:1}[h] ? h : 'dashboard'; }
+function render(){
+  const r = route();
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href')==='#'+r));
+  if (!S.loaded.deals) return;
+  $('#main').innerHTML = (r==='policy' ? policyView : VIEWS[r])();
+  bind[r] && bind[r]();
+}
+window.addEventListener('hashchange', render);
+
+const months = () => [...new Set(S.deals.map(resMonth).filter(Boolean))].sort().reverse();
+const projects = () => [...new Set(S.deals.map(d=>d.project).filter(Boolean))].sort();
+const opts = (arr, cur, all) => (all!==undefined?`<option value="">${esc(all)}</option>`:'') + arr.map(v=>`<option ${v===cur?'selected':''} value="${esc(v)}">${esc(v)}</option>`).join('');
+
+/* ---------- dashboard ---------- */
+const PF = [['sales','sales','Salesperson','All salespeople'],['manager','managers','Manager','All managers'],['director','directors','Director','All directors']];
+const pf = d => PF.every(([f,k]) => !S.f[f] || list(d[k]).includes(S.f[f]));
+const wt = d => { const x = PF.find(([f]) => S.f[f]); return x ? 1/Math.max(1,list(d[x[1]]).length) : 1; };
+const anyPF = () => PF.some(([f]) => S.f[f]);
+const pfNames = (role,key) => [...new Set([...S.people.filter(p=>p.role===role).map(p=>p.name), ...S.deals.flatMap(d=>list(d[key]))])].sort();
+const pfSelects = () => PF.map(([f,k,lab,all]) => `<select id="f_${f}" class="pfsel" data-f="${f}" aria-label="${lab}">${opts(pfNames(f,k),S.f[f],all)}</select>`).join('');
+function filtered(){ return S.deals.filter(d => (!S.f.month || resMonth(d)===S.f.month) && (!S.f.project || d.project===S.f.project) && pf(d)); }
+function split(rows, key){
+  const m = new Map();
+  for (const d of rows) { const ppl = list(d[key]); const sh = PF.some(([f])=>S.f[f]) ? wt(d)/(ppl.length||1)*((PF.find(([f])=>S.f[f])[1]===key)?(ppl.length||1)/1:1) : (ppl.length ? 1/ppl.length : 1);
+    for (const p of (ppl.length?ppl:['(Unassigned)'])) { const g = m.get(p) || {name:p,n:0,t:0}; g.n+=sh; g.t+=num(d.selling_price)*sh; g[d.status]=(g[d.status]||0)+num(d.selling_price)*sh; m.set(p,g); } }
+  const own = PF.find(([f,k])=>k===key && S.f[f]);
+  return [...m.values()].filter(g=>!own || g.name===S.f[own[0]]).sort((a,b)=>b.t-a.t);
+}
+function barRows(groups, segs){
+  const mx = Math.max(1,...groups.map(g=>g.t));
+  return `<div class="rows">${groups.map(g=>`<div class="row"><span class="n" title="${esc(g.name)}">${esc(g.name)}</span><div class="track"><span class="seg" style="width:${(g.t/mx*78).toFixed(2)}%">${segs.map(s=>g[s]?`<i style="background:${SCOL[s]||'#0F5B8E'};width:${(g[s]/g.t*100).toFixed(2)}%" title="${esc(s)}: ${fM(g[s])}M"></i>`:'').join('')}</span><b>${fM(g.t)}M · ${plural(+g.n.toFixed(1),'deal')}</b></div></div>`).join('')}</div>`;
+}
+const legend = ss => `<div class="lg">${ss.map(s=>`<span><i class="sw" style="background:${SCOL[s]}"></i>${esc(s)}</span>`).join('')}</div>`;
+function dashboard(){
+  const rows = filtered(), act = rows.filter(d=>d.status!=='Cancelled'), sum = a => a.reduce((t,d)=>t+num(d.selling_price)*wt(d),0), cnt = a => +a.reduce((t,d)=>t+wt(d),0).toFixed(1);
+  const tot = sum(act), by = s => rows.filter(d=>d.status===s), con = rows.filter(earned);
+  const conP = con.filter(d=>num(d.list_price)>0), disc = conP.length ? 1 - sum(conP)/conP.reduce((t,d)=>t+num(d.list_price)*wt(d),0) : 0;
+  const L = allLines().filter(l => (!S.f.month || l.month===S.f.month) && (!S.f.project || l.deal.project===S.f.project) && pf(l.deal) && (!anyPF() || PF.some(([f]) => S.f[f] && l.role===f && l.name===S.f[f])));
+  const due = L.reduce((t,l)=>t+l.com+l.inc,0), unpaid = L.filter(l=>!l.paid).reduce((t,l)=>t+l.com+l.inc,0);
+  const statusG = STATUSES.map(s=>({name:s,n:cnt(by(s)),t:sum(by(s)),[s]:sum(by(s))}));
+  const brk = new Map(); act.forEach(d=>{const k=d.broker||'(Direct)';const g=brk.get(k)||{name:k,n:0,t:0,Contracted:0};const w=wt(d);g.n+=w;g.t+=num(d.selling_price)*w;g.Contracted+=num(d.selling_price)*w;brk.set(k,g);});
+  const mon = new Map(); S.deals.filter(d=>d.status!=='Cancelled'&&(!S.f.project||d.project===S.f.project)&&pf(d)).forEach(d=>{const k=resMonth(d)||'No date';const g=mon.get(k)||{name:k==='No date'?k:mLabel(k),k,n:0,t:0};const w=wt(d);g.n+=w;g.t+=num(d.selling_price)*w;g[d.status]=(g[d.status]||0)+num(d.selling_price)*w;mon.set(k,g);});
+  const monG=[...mon.values()].sort((a,b)=>a.k<b.k?1:-1);
+  if (!S.deals.length) return `<div class="bar"><h2>Dashboard</h2></div><div class="card empty">No deals yet. Add your first one from the Deals tab.</div>`;
+  const who = PF.map(([f])=>S.f[f]).filter(Boolean);
+  return `<div class="bar"><h2>${esc(who.length?who.join(' · '):S.f.month?mLabel(S.f.month):'All deals')}${who.length&&S.f.month?' · '+esc(mLabel(S.f.month)):''}${S.f.project?' · '+esc(S.f.project):''}</h2>
+    <select id="fMonth" aria-label="Month">${opts(months(),S.f.month,'All months')}</select>
+    <select id="fProj" aria-label="Project">${opts(projects(),S.f.project,'All projects')}</select>${pfSelects()}
+    ${anyPF()||S.f.month||S.f.project?'<button class="btn" id="fClear">Clear filters</button>':''}</div>
+  ${who.length?`<p class="small mute" style="margin:-6px 0 12px">Values show ${esc(who[0])}'s share (shared deals count 50/50). Commission shows only what the selected people earn.</p>`:''}
+  <div class="kpis">
+    <div class="card kpi hero"><div class="l">Active deal value</div><div class="v">${fM(tot)}<small>M EGP</small></div><div class="s">${plural(cnt(act),'deal')} · cancelled excluded</div></div>
+    <div class="card kpi"><div class="l">Contracted</div><div class="v">${fM(sum(con))}<small>M</small></div><div class="s">${plural(cnt(con),'deal')} · ${tot?(sum(con)/tot*100).toFixed(1):0}% of value</div></div>
+    <div class="card kpi"><div class="l">Pipeline (not contracted)</div><div class="v">${fM(tot-sum(con))}<small>M</small></div><div class="s">${plural(+(cnt(act)-cnt(con)).toFixed(1),'deal')}</div></div>
+    <div class="card kpi"><div class="l">Avg. discount on contracted</div><div class="v">${(disc*100).toFixed(1)}<small>%</small></div><div class="s">below list price</div></div>
+    <div class="card kpi"><div class="l">Commission &amp; incentive due</div><div class="v">${fM2(due)}<small>M</small></div><div class="s">${fM2(unpaid)}M not paid yet</div></div>
+    <div class="card kpi"><div class="l">Cancelled</div><div class="v">${fM(sum(by('Cancelled')))}<small>M</small></div><div class="s">${plural(cnt(by('Cancelled')),'deal')}</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Value by status</h3>${barRows(statusG,STATUSES)}</div>
+    <div class="card"><h3>By month (reservation date)</h3>${barRows(monG,PIPE)}${legend(PIPE)}</div>
+    <div class="card"><h3>Salespeople</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'sales'),PIPE)}${legend(PIPE)}</div>
+    <div class="card"><h3>Teams by manager</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'managers'),PIPE)}${legend(PIPE)}</div>
+    <div class="card"><h3>Directors</h3>${barRows(split(act,'directors'),PIPE)}${legend(PIPE)}</div>
+    <div class="card"><h3>Brokers &amp; sources</h3>${barRows([...brk.values()].sort((a,b)=>b.t-a.t),['Contracted'])}</div>
+  </div>`;
+}
+
+/* ---------- deals ---------- */
+function deals(){
+  const q = S.f.q.toLowerCase();
+  const rows = S.deals.filter(d => (!S.f.status || d.status===S.f.status) && (!S.f.month || resMonth(d)===S.f.month) && (!S.f.project||d.project===S.f.project) && pf(d) &&
+    (!q || [d.unit,d.building,d.client,d.broker,...list(d.sales),...list(d.managers)].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>(b.reservation_date||b.contract_date||'').localeCompare(a.reservation_date||a.contract_date||''));
+  const tot = rows.filter(d=>d.status!=='Cancelled').reduce((t,d)=>t+num(d.selling_price),0);
+  return `<div class="bar"><h2>Deals</h2>
+    <input id="fQ" type="search" placeholder="Search unit, client, sales, broker" value="${esc(S.f.q)}" style="width:min(280px,100%)">
+    <select id="fSt" aria-label="Status">${opts(STATUSES,S.f.status,'All statuses')}</select>
+    <select id="fMonth" aria-label="Month">${opts(months(),S.f.month,'All months')}</select>
+    <select id="fProj" aria-label="Project">${opts(projects(),S.f.project,'All projects')}</select>${pfSelects()}
+    ${anyPF()||S.f.month||S.f.project||S.f.status||S.f.q?'<button class="btn" id="fClear">Clear filters</button>':''}
+    <button class="btn" id="exDeals">Export CSV</button>
+    <button class="btn pri" id="newDeal">+ New deal</button></div>
+  <div class="card scroll" style="padding:0">${rows.length?`<table><thead><tr><th>Date</th><th>Building · Unit</th><th>Project</th><th>Status</th><th>Client</th><th>Salesperson</th><th>Manager</th><th>Source</th><th class="r">List price</th><th class="r">Selling price</th><th class="r">Disc.</th></tr></thead><tbody>
+    ${rows.map(d=>{const lp=num(d.list_price),sp=num(d.selling_price);return `<tr class="click" data-id="${esc(d.id)}"><td>${fd(d.reservation_date||d.contract_date)}</td><td>${d.building?`<span class="mute">${esc(d.building)}</span> `:''}<b>${esc(d.unit)}</b></td><td>${esc(d.project)}</td>
+    <td><span class="pill"><i style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</span></td><td>${esc(clientOf(d)?.name||d.client||'—')}</td>
+    <td>${esc(list(d.sales).join(' / ')||'—')}${list(d.sales).length>1?' <span class="mute small">50/50</span>':''}</td><td>${esc(list(d.managers).join(' / ')||'—')}</td><td>${esc(d.broker||d.channel||'—')}</td>
+    <td class="r">${lp?fm(lp):'—'}</td><td class="r">${sp?fm(sp):'—'}</td><td class="r">${lp&&sp?((1-sp/lp)*100).toFixed(1)+'%':'—'}</td></tr>`}).join('')}
+    </tbody><tfoot><tr><td colspan="9">${plural(rows.length,'deal')} shown · active value</td><td class="r">${fm(tot)}</td><td></td></tr></tfoot></table>`:'<div class="empty">No deals match these filters.</div>'}</div>`;
+}
+
+/* deal form */
+function peopleOf(role){ return S.people.filter(p=>p.role===role && p.active!==false).map(p=>p.name).sort(); }
+function dealForm(d){
+  d = d || {status:'Hold',project:projects()[0]||'',channel:'Indirect',sales:[],managers:[],directors:[],reservation_date:new Date().toISOString().slice(0,10)};
+  const sl = list(d.sales), ml = list(d.managers), dl = list(d.directors);
+  const sel = (id, role, cur, blank) => `<select id="${id}">${opts([...new Set([...peopleOf(role),...(cur?[cur]:[])])],cur||'',blank)}</select>`;
+  const pv = v => v===undefined||v===null||v===''?'':(num(v)*100).toString();
+  $('#panel').innerHTML = `<div class="bar"><h2>${d.id?'Edit deal':'New deal'}</h2><button class="btn" id="dClose">Close</button></div>
+  <form class="form" id="dForm" autocomplete="off">
+    <fieldset><legend>Client</legend>
+      <label>Client<input id="d_client" list="dlCli" value="${esc(clientOf(d)?.name||d.client)}" placeholder="Type to search your clients"></label>
+      <label>Mobile<input id="d_mobile" inputmode="tel" value="${esc(clientOf(d)?.mobile||d.mobile)}"></label>
+      <div style="align-self:end;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:2px"><button class="btn" type="button" id="dNewCli">+ New client</button><span class="small mute" id="dCliNote"></span></div>
+      <datalist id="dlCli">${S.clients.map(c=>`<option value="${esc(c.name)}">${esc(c.mobile||'')}</option>`).join('')}</datalist>
+      <div class="wide" id="dNewCliBox" style="display:none;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 14px;background:var(--paper);border:1px dashed var(--line);border-radius:8px;padding:12px">
+        <div class="wide small"><b>New client</b> – saved as a client file together with this deal.</div>
+        <label>Second mobile<input id="n_mobile2" inputmode="tel"></label>
+        <label>National ID / passport no.<input id="n_nid"></label>
+        <label>Nationality<input id="n_nat"></label>
+        <label>Email<input id="n_email" type="email"></label>
+        <label class="wide">Address<input id="n_addr"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Unit</legend>
+      <label>Project<input id="d_project" list="dlProj" value="${esc(d.project)}" required></label>
+      <label>Building<input id="d_building" value="${esc(d.building)}"></label>
+      <label>Unit code<input id="d_unit" value="${esc(d.unit)}" required></label>
+      <label>Floor<input id="d_floor" value="${esc(d.floor)}"></label>
+      <label>BUA (m²)<input id="d_bua" inputmode="decimal" value="${esc(d.bua)}"></label>
+      <label>Payment plan<input id="d_plan" value="${esc(d.plan)}"></label>
+    </fieldset>
+    <fieldset><legend>Price &amp; status</legend>
+      <label>List price (EGP)<input id="d_list" inputmode="decimal" value="${d.list_price?fm(d.list_price):''}"></label>
+      <label>Selling price (EGP)<input id="d_sell" inputmode="decimal" value="${d.selling_price?fm(d.selling_price):''}" required></label>
+      <label>Discount reason<input id="d_dr" value="${esc(d.discount_reason)}"></label>
+      <label>Status<select id="d_status">${opts(STATUSES,d.status)}</select></label>
+      <label>Reservation date<input id="d_res" type="date" value="${esc(d.reservation_date)}"></label>
+      <label>Contract date<input id="d_con" type="date" value="${esc(d.contract_date)}"></label>
+      <label>Paid amount (reservation)<input id="d_paidamt" value="${esc(d.paid_amount)}"></label>
+      <label>Down payment (EGP)<input id="d_down" inputmode="decimal" value="${d.down_payment?fm(d.down_payment):''}"></label>
+      <label>No. of installments<input id="d_inst" inputmode="numeric" value="${esc(d.installments)}"></label>
+      <label>Installment value (EGP)<input id="d_instv" inputmode="decimal" value="${d.installment_value?fm(d.installment_value):''}"></label>
+    </fieldset>
+    <fieldset><legend>Source</legend>
+      <label>Channel<select id="d_channel">${opts(['Direct','Indirect','Employee'],d.channel)}</select></label>
+      <label>Broker / sub-source<input id="d_broker" list="dlBrk" value="${esc(d.broker)}"></label>
+      <label>Broker commission %<input id="d_bcom" inputmode="decimal" value="${pv(d.broker_com)}"></label>
+      <label>Broker incentive %<input id="d_binc" inputmode="decimal" value="${pv(d.broker_inc)}"></label>
+    </fieldset>
+    <fieldset><legend>Team (a second name makes the deal 50/50)</legend>
+      <label>Salesperson${sel('d_s1','sales',sl[0],'— choose —')}</label>
+      <label>Second salesperson${sel('d_s2','sales',sl[1],'— none —')}</label>
+      <label>Manager${sel('d_m1','manager',ml[0],'— choose —')}</label>
+      <label>Second manager${sel('d_m2','manager',ml[1],'— none —')}</label>
+      <label>Director${sel('d_r1','director',dl[0],'— choose —')}</label>
+      <label>Second director${sel('d_r2','director',dl[1],'— none —')}</label>
+    </fieldset>
+    <label class="wide">Note<textarea id="d_note" rows="2">${esc(d.note)}</textarea></label>
+    <div class="calc" id="dCalc"></div>
+    <datalist id="dlProj">${projects().map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+    <datalist id="dlBrk">${S.brokers.map(b=>`<option value="${esc(b.name)}">`).join('')}</datalist>
+    <div class="foot wide"><button class="btn pri" type="submit">Save deal</button><button class="btn amb" type="button" id="dPrint">Print reservation</button>
+      ${d.id?'<button class="btn dng" type="button" id="dDel">Delete deal</button><span id="dDelC"></span>':''}</div>
+  </form>`;
+  $('#drawer').classList.add('open');
+  const read = () => {
+    const v = id => $('#'+id).value.trim();
+    return {...d, project:v('d_project'), unit:v('d_unit'), building:v('d_building'), floor:v('d_floor'), bua:v('d_bua'), plan:v('d_plan'),
+      list_price:num(v('d_list'))||null, selling_price:num(v('d_sell'))||null, discount_reason:v('d_dr'), status:v('d_status'),
+      reservation_date:v('d_res'), contract_date:v('d_con'), paid_amount:v('d_paidamt'), down_payment:num(v('d_down'))||null, installments:v('d_inst'), installment_value:num(v('d_instv'))||null, client:v('d_client'), mobile:v('d_mobile'),
+      channel:v('d_channel'), broker:v('d_broker'), broker_com:v('d_bcom')===''?0:num(v('d_bcom'))/100, broker_inc:v('d_binc')===''?0:num(v('d_binc'))/100,
+      sales:[v('d_s1'),v('d_s2')].filter(Boolean), managers:[v('d_m1'),v('d_m2')].filter(Boolean), directors:[v('d_r1'),v('d_r2')].filter(Boolean), note:v('d_note')};
+  };
+  const calc = () => { const x = read(), lp=num(x.list_price), sp=num(x.selling_price);
+    const L = lines({...x, status: earned(x) ? x.status : 'Contracted'});
+    $('#dCalc').innerHTML = `<b>Sale type:</b> ${TYPE[saleType(x)]} &nbsp;·&nbsp; <b>Discount:</b> ${lp&&sp?((1-sp/lp)*100).toFixed(1)+'%':'—'} &nbsp;·&nbsp; <b>When contracted, this deal pays:</b> ` +
+      (L.length ? L.map(l=>`${esc(ROLES[l.role])} ${esc(l.name)}${l.share<1?' (50%)':''}: ${fm(l.com+l.inc)}`).join(' · ') : 'nothing yet (add people or rates)'); };
+  $('#dForm').addEventListener('input', calc); calc();
+  const box = $('#dNewCliBox');
+  const showNew = on => { box.style.display = on ? 'grid' : 'none'; $('#dNewCli').textContent = on ? 'Cancel new client' : '+ New client'; };
+  const cliNote = () => { const v = $('#d_client').value.trim(), c = findClient(v);
+    $('#dCliNote').textContent = !v ? '' : c ? 'Linked to client file' + (c.docs?.length ? ' · ' + plural(c.docs.length,'document') : '') : 'Not registered yet – a new client file will be created on save';
+    if (v && !c && box.style.display==='none') showNew(true); if (c && box.style.display!=='none') showNew(false); };
+  $('#dNewCli').onclick = () => { if (box.style.display==='none') { if (findClient($('#d_client').value)) { $('#d_client').value=''; $('#d_mobile').value=''; } showNew(true); $('#d_client').focus(); $('#d_client').placeholder='New client full name'; } else { showNew(false); } };
+  $('#d_client').addEventListener('input', () => { const c = findClient($('#d_client').value); if (c && c.mobile && !$('#d_mobile').value) $('#d_mobile').value = c.mobile; cliNote(); }); cliNote();
+  $('#d_s1').addEventListener('change', () => { const p=S.people.find(p=>p.name===$('#d_s1').value); if(p&&p.manager&&!$('#d_m1').value){ $('#d_m1').value=p.manager; const m=S.people.find(q=>q.name===p.manager); if(m&&m.director&&!$('#d_r1').value) $('#d_r1').value=m.director; } calc(); });
+  $('#d_broker').addEventListener('change', () => { const b=S.brokers.find(b=>b.name===$('#d_broker').value); if(b){ if($('#d_bcom').value==='') $('#d_bcom').value=(num(b.com)*100); if($('#d_binc').value==='') $('#d_binc').value=(num(b.inc)*100); if(b.channel) $('#d_channel').value=b.channel; calc(); } });
+  $('#d_status').addEventListener('change', () => { if(EARNED.includes($('#d_status').value) && !$('#d_con').value) $('#d_con').value=new Date().toISOString().slice(0,10); calc(); });
+  $('#dClose').onclick = closeDrawer;
+  $('#dPrint').onclick = () => { const x = read(), g = id => ($('#'+id)?.value||'').trim(); x._newcli = {name:x.client, mobile:x.mobile, national_id:g('n_nid'), address:g('n_addr'), email:g('n_email')}; if (!x.unit) return toast('Add the unit code first.'); reservationView(x, d); };
+  $('#dForm').onsubmit = async e => { e.preventDefault(); const x = read();
+    if (!x.unit || !x.selling_price) return toast('Unit code and selling price are required.');
+    const id = d.id || ('D' + Date.now().toString(36)); delete x.id; x.updatedAt = new Date().toISOString(); x.paid = d.paid || {};
+    if (x.client) { let c = findClient(x.client);
+      if (!c) { const cid = 'C' + Date.now().toString(36), g = id => ($('#'+id)?.value||'').trim();
+        const nc = {name:x.client, mobile:x.mobile, mobile2:g('n_mobile2'), national_id:g('n_nid'), nationality:g('n_nat'), email:g('n_email'), address:g('n_addr'), docs:[], createdAt:x.updatedAt};
+        if (!(await save('clients/'+cid, nc))) return; c = {id:cid, ...nc}; toast('New client file created'); }
+      else if (x.mobile && !c.mobile) { const {id:_, ...body} = c; await save('clients/'+c.id, {...body, mobile:x.mobile}); }
+      x.client_id = c.id; x.client = c.name; } else x.client_id = '';
+    if (await save('deals/'+id, x)) { toast('Deal saved'); closeDrawer(); } };
+  if (d.id) $('#dDel').onclick = () => { $('#dDelC').innerHTML = ' <span class="small">Delete this deal for good?</span> <button class="btn dng" type="button" id="dDelY">Yes, delete</button>'; $('#dDelY').onclick = async () => { if (await del('deals/'+d.id)) { toast('Deal deleted'); closeDrawer(); } }; };
+}
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.assetlink'); if (a && window.__openAsset) { e.preventDefault(); window.__openAsset(a.dataset.asset, a.dataset.name); } });
+function closeDrawer(){ $('#drawer').classList.remove('open'); }
+$('#drawer').addEventListener('click', e => { if (e.target.id==='drawer') closeDrawer(); });
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeDrawer(); });
+
+/* ---------- commissions ---------- */
+const cmLines = () => allLines().filter(l => (!S.cm.month || l.month===S.cm.month) && (!S.cm.role || l.role===S.cm.role) && pf(l.deal) && (!anyPF() || PF.some(([f]) => S.f[f] && l.role===f && l.name===S.f[f])));
+function teamOf(x){
+  const key = x.role==='manager' ? 'managers' : 'directors', below = x.role==='manager' ? ['sales'] : ['manager','sales'];
+  const L = allLines().filter(l => (!S.cm.month || l.month===S.cm.month) && below.includes(l.role) && list(l.deal[key]).includes(x.name));
+  const g = new Map(); for (const l of L) { const t=g.get(l.key)||{role:l.role,name:l.name,n:0,base:0,com:0,inc:0,paid:0}; t.n+=l.share;t.base+=l.base;t.com+=l.com;t.inc+=l.inc;if(l.paid)t.paid+=l.com+l.inc;g.set(l.key,t); }
+  return [...g.values()].sort((a,b)=>below.indexOf(a.role)-below.indexOf(b.role) || (b.com+b.inc)-(a.com+a.inc));
+}
+function teamTable(x){
+  const T = teamOf(x); if (!T.length) return '';
+  const tot = T.reduce((t,y)=>t+y.com+y.inc,0);
+  return `<h3 style="margin:14px 0 4px;font-size:14px">${x.role==='manager'?'Team':'Sector'} commission on ${esc(x.name)}'s deals</h3>
+  <table><thead><tr><th>Name</th><th>Role</th><th class="r">Deals</th><th class="r">Sales value</th><th class="r">Commission</th><th class="r">Incentive</th><th class="r">Total</th><th class="r">Outstanding</th></tr></thead><tbody>
+  ${T.map(y=>`<tr><td><b>${esc(y.name)}</b></td><td>${ROLES[y.role]}</td><td class="r">${+y.n.toFixed(1)}</td><td class="r">${fM(y.base)}M</td><td class="r">${fm(y.com)}</td><td class="r">${fm(y.inc)}</td><td class="r"><b>${fm(y.com+y.inc)}</b></td><td class="r">${fm(y.com+y.inc-y.paid)}</td></tr>`).join('')}
+  </tbody><tfoot><tr><td colspan="6">Team total</td><td class="r">${fm(tot)}</td><td></td></tr></tfoot></table>`;
+}
+function commissions(){
+  const P = S.policy, zero = !P || (!num(P.sales?.indirect)&&!num(P.sales?.direct)&&!num(P.sales?.personal)&&!num(P.manager?.com));
+  const accrual = [...new Set(allLines().map(l=>l.month).filter(Boolean))].sort().reverse();
+  const L = cmLines();
+  const g = new Map(); for (const l of L) { const k=l.key; const x=g.get(k)||{role:l.role,name:l.name,n:0,base:0,com:0,inc:0,paid:0,lines:[]}; x.n+=l.share;x.base+=l.base;x.com+=l.com;x.inc+=l.inc;if(l.paid)x.paid+=l.com+l.inc;x.lines.push(l);g.set(k,x); }
+  const order = {sales:0,manager:1,director:2,broker:3};
+  const G = [...g.values()].sort((a,b)=>order[a.role]-order[b.role] || (b.com+b.inc)-(a.com+a.inc));
+  const T = G.reduce((t,x)=>({com:t.com+x.com,inc:t.inc+x.inc,paid:t.paid+x.paid}),{com:0,inc:0,paid:0});
+  return `<div class="bar"><h2>Commission statement</h2>
+    <select id="cMonth" aria-label="Accrual month">${opts(accrual,S.cm.month,'All months')}</select>
+    <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
+${pfSelects()}
+    ${anyPF()||S.cm.month||S.cm.role?'<button class="btn" id="fClear">Clear filters</button>':''}
+    <button class="btn" id="exComm">Export CSV</button></div>
+  <p class="small mute" style="margin:0 0 10px">Click a manager or director to see their team's commission underneath.</p>
+  ${zero?`<div class="note"><b>Commission rates for sales and managers are still 0%.</b> Fill them in on the <a href="#policy">Policy</a> tab and every figure here updates. Broker amounts already use the rates on each deal.</div>`:''}
+  <p class="small mute" style="margin-top:-6px">Commission is earned when a deal is <b>Contracted</b>, in the month of its contract date. Shared deals split 50/50. Tick a line when it's paid.</p>
+  <div class="kpis">
+    <div class="card kpi hero"><div class="l">Total due · ${esc(mLabel(S.cm.month))}</div><div class="v">${fm(T.com+T.inc)}<small>EGP</small></div><div class="s">${fm(T.com)} commission + ${fm(T.inc)} incentive</div></div>
+    <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div></div>
+    <div class="card kpi"><div class="l">Outstanding</div><div class="v">${fm(T.com+T.inc-T.paid)}<small>EGP</small></div></div>
+  </div>
+  <div class="card scroll" style="padding:0">${G.length?`<div class="phead"><span>Person</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span>Commission</span><span class="hide-s">Incentive</span><span>Total</span><span class="hide-s">Outstanding</span></div>
+  ${G.map(x=>`<details class="person"><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span>${fm(x.com)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.com+x.inc)}</b></span><span class="hide-s" style="color:${x.com+x.inc-x.paid>0.5?'var(--bad)':'var(--ok)'}">${fm(x.com+x.inc-x.paid)}</span></summary>
+    <div class="lines scroll"><table><thead><tr><th>Paid</th><th>Building · Unit</th><th>Type</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th><th class="r">Incentive</th><th class="r">Total</th></tr></thead><tbody>
+    ${x.lines.map(l=>`<tr><td><input type="checkbox" class="chk paidchk" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" ${l.paid?'checked':''} aria-label="Paid"> <span class="small mute">${l.paid?fd(l.paid):''}</span></td><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td><td>${TYPE[saleType(l.deal)]}</td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td><td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.com+l.inc)}</b></td></tr>`).join('')}
+    </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:'<div class="empty">No contracted deals in this period.</div>'}</div>`;
+}
+
+/* ---------- reservation form ---------- */
+const RES_BG = window.__RES_BG || '/_blob/6a86242f49e30751e09a8bd143821451';
+const AR_DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const AR_FLOOR = {ground:'الأرضي',first:'الأول',second:'الثاني',third:'الثالث',fourth:'الرابع',fifth:'الخامس',sixth:'السادس',seventh:'السابع',eighth:'الثامن',roof:'الروف',mezzanine:'الميزانين'};
+const CH_AR = {Direct:'مباشر',Indirect:'غير مباشر',Employee:'موظف'};
+function loadScript(src){ return new Promise((res,rej)=>{ if(document.querySelector(`script[src="${src}"]`)) return res(); const t=document.createElement('script'); t.src=src; t.onload=res; t.onerror=()=>rej(new Error('load')); document.head.appendChild(t); }); }
+async function drawReservation(x){
+  try { await document.fonts.load('600 24px Cairo'); await document.fonts.load('700 24px Cairo'); } catch(e){}
+  const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('bg')); i.src=RES_BG; });
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(img,0,0); const k = c.width/595.32;
+  const T = (txt, xr, yb, o={}) => { if (txt===undefined||txt===null||String(txt).trim()==='') return; let size=o.size||10.5; const s=String(txt).trim();
+    g.fillStyle='#0d2c6b'; g.direction = /[؀-ۿ]/.test(s) ? 'rtl' : 'ltr'; g.textAlign = o.align||'center';
+    do { g.font = `${o.w||600} ${size*k}px Cairo, Tahoma, sans-serif`; if (!o.max || g.measureText(s).width <= o.max*k) break; size -= 0.5; } while (size > 6);
+    g.fillText(s, xr*k, yb*k); };
+  const short = n => { const w = String(n).trim().split(/\s+/); return w.length > 2 ? w[0]+' '+w[w.length-1] : String(n).trim(); };
+  const cl = findClient(x.client) || clientOf(x) || x._newcli || {}, now = new Date(), p2 = n => String(n).padStart(2,'0');
+  // F(text, left, right, baseline): centred in the blank between left and right (PDF points)
+  const F = (txt, l, r, y, o={}) => T(txt, (l+r)/2, y - (o.cell ? 0 : 3), {max:r-l-4, ...o});
+  T(p2(now.getDate()), 482, 99.5); T(p2(now.getMonth()+1), 456.5, 99.5); F(now.getFullYear(), 405, 436, 99.5, {cell:true});
+  F(AR_DAYS[now.getDay()], 200, 274, 99.5, {cell:true}); F(now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}), 50, 94, 99.5, {cell:true});
+  F(cl.name||x.client, 76, 469, 154); F(cl.address, 76, 460, 176.6);
+  F(cl.mobile||x.mobile, 272, 467, 199.1); F(cl.national_id, 215, 429, 221.8); F(cl.email, 76, 416, 244.5);
+  F(x.project, 76, 483, 299.2); F(x.building, 272, 475, 321.9);
+  F(AR_FLOOR[String(x.floor||'').trim().toLowerCase()] || x.floor, 75, 230, 321.9); F(x.unit, 76, 471, 344.5);
+  const paid = String(x.paid_amount||'').trim();
+  F(paid, 222, 466, 399.2); T('✓', paid ? 128.5 : 82, 401.5, {size:13, w:700});
+  const sp = num(x.selling_price), bua = num(x.bua);
+  if (sp && bua) F(fm(sp/bua), 221, 477, 421.9); if (sp) F(fm(sp), 74, 138, 421.9);
+  const dp = num(x.down_payment); if (dp) F(fm(dp) + (sp ? `  (${(dp/sp*100).toFixed(1).replace(/\.0$/,'')}%)` : ''), 222, 439, 444.6);
+  if (x.contract_date) F(x.contract_date.split('-').reverse().join('/'), 74, 133, 444.6);
+  F(x.installments, 76, 463, 499.3); if (num(x.installment_value)) F(fm(x.installment_value), 77, 466, 521.9);
+  const note = [x.discount_reason, x.note].filter(v=>v&&String(v).trim()).join(' – ');
+  if (note) { g.font = `600 ${10*k}px Cairo, Tahoma, sans-serif`; const words = note.split(/\s+/), L = ['']; for (const w of words) { const t = (L[L.length-1]+' '+w).trim(); if (g.measureText(t).width > 440*k && L[L.length-1]) L.push(w); else L[L.length-1] = t; } L.slice(0,3).forEach((ln,i)=>F(ln, 75, 523, 606+i*14.6, {size:10})); }
+  { const ss = list(x.sales).map(short); if (ss.length > 1) ss.slice(0,2).forEach((n,i)=>F(n, 373, 445, 678+i*8, {size:7.5, cell:true})); else F(ss[0], 373, 445, 683, {size:9, cell:true}); }
+  F(CH_AR[x.channel]||x.channel, 225, 311, 683, {size:9, cell:true});
+  if (x.channel!=='Direct' && x.channel!=='Employee') F(x.broker, 76, 166, 683, {size:9, cell:true});
+  F(list(x.managers).map(short).join(' / '), 300, 454, 700.5, {size:9, cell:true}); F(list(x.directors).map(short).join(' / '), 76, 213, 700.5, {size:9, cell:true});
+  return c;
+}
+async function reservationView(x, d){
+  $('#panel').innerHTML = `<div class="bar"><h2>Reservation form · ${esc(x.building||'')} ${esc(x.unit)}</h2><button class="btn" id="rBack">Back to deal</button></div><div class="empty" id="rBox">Preparing the form…</div>`;
+  $('#rBack').onclick = () => { const y = {...x}; delete y._newcli; dealForm(y.id ? y : (d && d.id ? {...y, id:d.id} : y)); };
+  let c; try { c = await drawReservation(x); } catch(e) { $('#rBox').textContent = 'Could not load the form template. Check your connection and try again.'; return; }
+  const url = c.toDataURL('image/jpeg', 0.92), cl = findClient(x.client) || clientOf(x) || x._newcli || {};
+  const missing = [['National ID',cl.national_id],['Address',cl.address],['BUA (for price per m²)',x.bua],['Down payment',x.down_payment],['Installments',x.installments],['Installment value',x.installment_value]].filter(([,v])=>!v||!String(v).trim()).map(([n])=>n);
+  $('#rBox').outerHTML = `<div>${missing.length?`<div class="note">Left blank on the form: ${esc(missing.join(', '))}. Fill them in the deal or the client file to have them printed.</div>`:''}
+    <div class="bar"><button class="btn pri" id="rPdf">Download PDF to print</button><span class="small mute">Open the PDF and print it, then sign.</span></div>
+    <img src="${url}" alt="Filled reservation form" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff"></div>`;
+  $('#rPdf').onclick = async () => { const b = $('#rPdf'); b.disabled = true; b.textContent = 'Making PDF…';
+    try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      const pdf = new window.jspdf.jsPDF({unit:'mm', format:'a4'}); pdf.addImage(url, 'JPEG', 0, 0, 210, 297);
+      if (!S.dl) toast('Downloads aren\'t available here.');
+      else await S.dl.save({filename:`Reservation form - ${(x.building?x.building+' ':'')+x.unit}.pdf`.replace(/[\\/:*?"<>|]/g,'-'), data: pdf.output('blob')});
+    } catch(e) { toast(e && e.message==='load' ? 'Could not load the PDF tool – check your connection.' : 'Download cancelled'); }
+    b.disabled = false; b.textContent = 'Download PDF to print'; };
+}
+
+/* ---------- clients ---------- */
+const findClient = name => { const n = String(name||'').trim(); return n ? S.clients.find(c => c.name.trim() === n) : null; };
+const clientOf = d => (d.client_id && S.clients.find(c=>c.id===d.client_id)) || findClient(d.client);
+const dealsOf = c => S.deals.filter(d => d.client_id ? d.client_id===c.id : (d.client||'').trim()===c.name.trim());
+const DOCKINDS = ['National ID','Passport','Reservation form','Exception request','Contract','Payment receipt','Other'];
+const fsize = b => b>1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
+function clients(){
+  const q = S.cq.toLowerCase();
+  const rows = S.clients.filter(c => !q || [c.name,c.mobile,c.mobile2,c.national_id,c.email].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+  return `<div class="bar"><h2>Clients</h2>
+    <input id="cQ" type="search" placeholder="Search name, mobile, ID, email" value="${esc(S.cq)}" style="width:min(300px,100%)">
+    <button class="btn pri" id="newCli">+ New client</button></div>
+  <div class="card scroll" style="padding:0">${rows.length?`<table><thead><tr><th>Client</th><th>Mobile</th><th>National ID / passport</th><th>Email</th><th class="r">Deals</th><th class="r">Active value</th><th class="r">Documents</th></tr></thead><tbody>
+  ${rows.map(c=>{const ds=dealsOf(c), v=ds.filter(d=>d.status!=='Cancelled').reduce((t,d)=>t+num(d.selling_price),0), nd=(c.docs||[]).length;
+    return `<tr class="click cli" data-id="${esc(c.id)}"><td><b>${esc(c.name)}</b></td><td>${esc(c.mobile||'—')}</td><td>${esc(c.national_id||'—')}</td><td>${esc(c.email||'—')}</td><td class="r">${ds.length}</td><td class="r">${v?fm(v):'—'}</td><td class="r">${nd?nd:'<span class="mute">none</span>'}${nd&&!(c.docs||[]).some(x=>x.kind==='National ID'||x.kind==='Passport')?' <span class="pill" title="No ID copy">no ID</span>':''}</td></tr>`;}).join('')}
+  </tbody></table>`:`<div class="empty">${S.clients.length?'No client matches this search.':'No clients yet. Add one, or save a deal with a client name and the file is created for you.'}</div>`}</div>`;
+}
+function clientForm(c){
+  c = c || {docs:[]};
+  const ds = c.id ? dealsOf(c) : [];
+  const f = (id,lab,val,extra='') => `<label>${lab}<input id="c_${id}" value="${esc(val)}" ${extra}></label>`;
+  $('#panel').innerHTML = `<div class="bar"><h2>${c.id?esc(c.name):'New client'}</h2><button class="btn" id="cClose">Close</button></div>
+  <form class="form" id="cForm" autocomplete="off">
+    <fieldset><legend>Client details</legend>
+      ${f('name','Full name',c.name,'required')}
+      ${f('mobile','Mobile',c.mobile,'inputmode="tel"')}
+      ${f('mobile2','Second mobile',c.mobile2,'inputmode="tel"')}
+      ${f('national_id','National ID / passport no.',c.national_id)}
+      ${f('nationality','Nationality',c.nationality)}
+      ${f('email','Email',c.email,'type="email"')}
+      <label class="wide">Address<input id="c_address" value="${esc(c.address)}"></label>
+      <label class="wide">Notes<textarea id="c_notes" rows="2">${esc(c.notes)}</textarea></label>
+    </fieldset>
+    <div class="foot wide" style="position:static;margin-top:4px"><button class="btn pri" type="submit">Save client</button>${c.id?`<button class="btn dng" type="button" id="cDel">Delete client</button><span id="cDelC"></span>`:''}</div>
+  </form>
+  ${c.id?`<div class="card" style="margin-top:16px"><div class="bar" style="margin-bottom:8px"><h3>Documents</h3></div>
+    ${S.assets?`<div class="bar" style="margin-bottom:10px"><select id="docKind" aria-label="Document type">${opts(DOCKINDS,'National ID')}</select>
+      <label class="btn amb" style="display:inline-flex;align-items:center;cursor:pointer">Upload files<input type="file" id="docFile" multiple accept="application/pdf,image/png,image/jpeg,image/webp" style="display:none"></label>
+      <span class="small mute" id="docMsg">PDF or photo, up to 20 MB each</span></div>`:'<p class="small mute">Uploading needs editor access to the system.</p>'}
+    ${(c.docs||[]).length?`<div class="scroll"><table><thead><tr><th>Type</th><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr></thead><tbody>
+    ${c.docs.map((x,i)=>`<tr><td><span class="pill">${esc(x.kind)}</span></td><td><a class="assetlink" data-asset="${esc(x.id)}" data-name="${esc(x.name)}" href="/_blob/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a></td><td>${fsize(x.size||0)}</td><td>${fd((x.at||'').slice(0,10))}</td><td class="r">${S.assets?`<button class="btn dng docDel" type="button" data-i="${i}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small mute">No documents yet – upload the ID copy, the signed reservation form and any exception request.</p>'}
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Deals</h3>${ds.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Building · Unit</th><th>Status</th><th>Salesperson</th><th class="r">Selling price</th></tr></thead><tbody>
+    ${ds.map(d=>`<tr class="click cdeal" data-id="${esc(d.id)}"><td>${fd(d.reservation_date||d.contract_date)}</td><td>${d.building?`<span class="mute">${esc(d.building)}</span> `:''}<b>${esc(d.unit)}</b></td><td><span class="pill"><i style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</span></td><td>${esc(list(d.sales).join(' / '))}</td><td class="r">${fm(d.selling_price)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small mute">No deals yet. Pick this client by name in a deal form to link it.</p>'}
+    <button class="btn" id="cNewDeal" style="margin-top:10px">+ New deal for this client</button></div>`:''}`;
+  $('#drawer').classList.add('open'); $('#cClose').onclick = closeDrawer;
+  const cur = () => S.clients.find(x=>x.id===c.id) || c;
+  $('#cForm').onsubmit = async e => { e.preventDefault(); const g = id => $('#c_'+id).value.trim();
+    const x = {name:g('name'), mobile:g('mobile'), mobile2:g('mobile2'), national_id:g('national_id'), nationality:g('nationality'), email:g('email'), address:g('address'), notes:g('notes')};
+    if (!x.name) return toast('Name is required.');
+    const dup = S.clients.find(o => o.id!==c.id && o.name.trim()===x.name);
+    if (dup) return toast('Another client already has this name.');
+    const id = c.id || ('C'+Date.now().toString(36)); const base = cur(); const {id:_, ...body} = base;
+    if (!(await save('clients/'+id, {...body, ...x, docs: base.docs||[], createdAt: base.createdAt||new Date().toISOString()}))) return;
+    if (c.id && base.name && base.name !== x.name) for (const d of dealsOf(base)) { const {id:di, ...db} = d; await save('deals/'+di, {...db, client:x.name, client_id:id}); }
+    toast('Client saved'); clientForm({id, ...body, ...x, docs: base.docs||[]}); };
+  if (!c.id) return;
+  $('#cNewDeal').onclick = () => dealForm({status:'Hold',project:projects()[0]||'',channel:'Indirect',sales:[],managers:[],directors:[],reservation_date:new Date().toISOString().slice(0,10),client:cur().name,mobile:cur().mobile,client_id:c.id});
+  document.querySelectorAll('.cdeal').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
+  $('#cDel').onclick = () => { const n = dealsOf(cur()).length;
+    if (n) { $('#cDelC').innerHTML = ` <span class="small">This client has ${n} deal${n>1?'s':''}. Move or delete them first.</span>`; return; }
+    $('#cDelC').innerHTML = ' <span class="small">Delete this client and their documents for good?</span> <button class="btn dng" type="button" id="cDelY">Yes, delete</button>';
+    $('#cDelY').onclick = async () => { for (const x of cur().docs||[]) { try { await S.assets.delete(x.id); } catch(e){} } if (await del('clients/'+c.id)) { toast('Client deleted'); closeDrawer(); } }; };
+  const inp = $('#docFile');
+  if (inp) inp.onchange = async () => { const files = [...inp.files]; if (!files.length) return; const msg = $('#docMsg');
+    let docs = [...(cur().docs||[])], ok = 0;
+    for (const file of files) { msg.textContent = `Uploading ${file.name}…`;
+      const type = file.type || (/\.pdf$/i.test(file.name)?'application/pdf':/\.png$/i.test(file.name)?'image/png':/\.jpe?g$/i.test(file.name)?'image/jpeg':'');
+      try { const r = await S.assets.upload(file, type?{type}:undefined); docs.push({id:r.id, name:file.name, kind:$('#docKind').value, size:r.sizeBytes, type:r.contentType, at:new Date().toISOString()}); ok++; }
+      catch(e){ toast(file.name+': '+({too_large:'over 20 MB',unsupported_type:'only PDF or photos',quota_or_state:'storage is full'}[e.code]||'upload failed ('+e.code+')')); } }
+    if (ok) { const {id:_, ...body} = cur(); if (await save('clients/'+c.id, {...body, docs})) toast(plural(ok,'document')+' uploaded'); clientForm({...cur(), docs}); } else msg.textContent = 'PDF or photo, up to 20 MB each'; };
+  document.querySelectorAll('.docDel').forEach(b => b.onclick = () => { b.outerHTML = `<button class="btn dng docDelY" type="button" data-i="${b.dataset.i}">Delete for good?</button>`;
+    document.querySelector(`.docDelY[data-i="${b.dataset.i}"]`).onclick = async () => { const docs=[...(cur().docs||[])]; const [x]=docs.splice(+b.dataset.i,1);
+      try { await S.assets.delete(x.id); } catch(e){ return toast('Could not delete: '+e.code); }
+      const {id:_, ...body} = cur(); if (await save('clients/'+c.id, {...body, docs})) { toast('Document deleted'); clientForm({...cur(), docs}); } }; });
+}
+
+/* ---------- team ---------- */
+function team(){
+  const P = r => S.people.filter(p=>p.role===r).sort((a,b)=>a.name.localeCompare(b.name));
+  const cnt = (name,key) => S.deals.filter(d=>d.status!=='Cancelled'&&list(d[key]).includes(name)).length;
+  const sec = (r, title, key, extra) => `<div class="card"><div class="bar" style="margin-bottom:6px"><h3>${title}</h3><button class="btn addP" data-role="${r}">+ Add</button></div>
+    <div class="scroll"><table><thead><tr><th>Name</th>${extra?`<th>${extra}</th>`:''}<th class="r">Active deals</th><th></th></tr></thead><tbody>
+    ${P(r).map(p=>`<tr><td>${esc(p.name)}${p.active===false?' <span class="pill">inactive</span>':''}</td>${extra?`<td>${esc(r==='sales'?p.manager:p.director)||'—'}</td>`:''}<td class="r">${cnt(p.name,key)}</td><td class="r"><button class="btn editP" data-id="${esc(p.id)}">Edit</button></td></tr>`).join('') || `<tr><td colspan="4" class="mute">None yet</td></tr>`}</tbody></table></div></div>`;
+  return `<div class="bar"><h2>Team &amp; brokers</h2></div><div class="grid2">
+    ${sec('sales','Salespeople','sales','Manager')}${sec('manager','Sales managers','managers','Director')}${sec('director','Directors','directors')}
+    <div class="card"><div class="bar" style="margin-bottom:6px"><h3>Brokers &amp; sources</h3><button class="btn" id="addB">+ Add</button></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Channel</th><th class="r">Default com.</th><th class="r">Default inc.</th><th></th></tr></thead><tbody>
+    ${S.brokers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(b=>`<tr><td>${esc(b.name)}</td><td>${esc(b.channel)}</td><td class="r">${pct(b.com)}</td><td class="r">${pct(b.inc)}</td><td class="r"><button class="btn editB" data-id="${esc(b.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div></div></div>`;
+}
+function personForm(p, role){
+  p = p || {role, active:true};
+  const up = p.role==='sales' ? ['manager','Manager'] : p.role==='manager' ? ['director','Director'] : null;
+  $('#panel').innerHTML = `<div class="bar"><h2>${p.id?'Edit':'Add'} ${ROLES[p.role].toLowerCase()}</h2><button class="btn" id="pClose">Close</button></div>
+  <form class="form" id="pForm"><label>Name<input id="p_name" value="${esc(p.name)}" required></label>
+  ${up?`<label>${up[1]}<select id="p_up">${opts(peopleOf(up[0]),p[up[0]]||'','— none —')}</select></label>`:''}
+  <label>Status<select id="p_act"><option value="1">Active</option><option value="0" ${p.active===false?'selected':''}>Inactive</option></select></label>
+  <p class="wide small mute">Renaming someone doesn't change the names already on their deals.</p>
+  <div class="foot wide"><button class="btn pri">Save</button>${p.id?'<button class="btn dng" type="button" id="pDel">Delete</button>':''}</div></form>`;
+  $('#drawer').classList.add('open'); $('#pClose').onclick=closeDrawer;
+  $('#pForm').onsubmit = async e => { e.preventDefault(); const name=$('#p_name').value.trim(); if(!name) return;
+    const x={name, role:p.role, active:$('#p_act').value==='1'}; if(up) x[up[0]]=$('#p_up').value;
+    if (await save('people/'+(p.id||('P'+Date.now().toString(36))), x)) { toast('Saved'); closeDrawer(); } };
+  if (p.id) $('#pDel').onclick = async () => { if (await del('people/'+p.id)) { toast('Deleted'); closeDrawer(); } };
+}
+function brokerForm(b){
+  b = b || {channel:'Indirect',com:0.05,inc:0.02};
+  $('#panel').innerHTML = `<div class="bar"><h2>${b.id?'Edit':'Add'} broker / source</h2><button class="btn" id="bClose">Close</button></div>
+  <form class="form" id="bForm"><label>Name<input id="b_name" value="${esc(b.name)}" required></label>
+  <label>Channel<select id="b_ch">${opts(['Indirect','Direct','Employee'],b.channel)}</select></label>
+  <label>Default commission %<input id="b_com" inputmode="decimal" value="${num(b.com)*100}"></label>
+  <label>Default incentive %<input id="b_inc" inputmode="decimal" value="${num(b.inc)*100}"></label>
+  <p class="wide small mute">Defaults fill in when you pick this broker on a new deal. Each deal keeps its own rates.</p>
+  <div class="foot wide"><button class="btn pri">Save</button>${b.id?'<button class="btn dng" type="button" id="bDel">Delete</button>':''}</div></form>`;
+  $('#drawer').classList.add('open'); $('#bClose').onclick=closeDrawer;
+  $('#bForm').onsubmit = async e => { e.preventDefault(); const name=$('#b_name').value.trim(); if(!name) return;
+    if (await save('brokers/'+(b.id||('B'+Date.now().toString(36))), {name, channel:$('#b_ch').value, com:num($('#b_com').value)/100, inc:num($('#b_inc').value)/100})) { toast('Saved'); closeDrawer(); } };
+  if (b.id) $('#bDel').onclick = async () => { if (await del('brokers/'+b.id)) { toast('Deleted'); closeDrawer(); } };
+}
+
+/* ---------- policy ---------- */
+function policyView(){
+  const P = policy(), v = x => +(num(x)*100).toFixed(4);
+  const inp = (id,val,lab) => `<input id="${id}" inputmode="decimal" value="${v(val)}" aria-label="${lab}" style="width:120px">`;
+  const S_ = P.sales||{};
+  return `<div class="bar"><h2>Commission &amp; incentive policy</h2></div>
+  <div class="card" style="max-width:820px"><p class="mute" style="margin-top:0">Rates are a % of the selling price, earned when a deal is <b>Contracted</b>, in the month of its contract date. On shared deals each person gets half. Broker rates are set on each deal.</p>
+  <div class="scroll"><table><thead><tr><th>Who</th><th>Applies to</th><th>Commission %</th><th>Incentive %</th></tr></thead><tbody>
+  <tr><td><b>Salesperson</b></td><td>Indirect sales (through a broker)</td><td>${inp('pol_si',S_.indirect ?? S_.com,'Sales indirect')}</td><td rowspan="3">${inp('pol_sinc',S_.inc,'Sales incentive')}</td></tr>
+  <tr><td><b>Salesperson</b></td><td>Direct sales</td><td>${inp('pol_sd',S_.direct ?? S_.com,'Sales direct')}</td></tr>
+  <tr><td><b>Salesperson</b></td><td>Personal sales (source "Personal")</td><td>${inp('pol_sp',S_.personal ?? S_.com,'Sales personal')}</td></tr>
+  <tr><td><b>Sales manager</b></td><td>All their team's sales</td><td>${inp('pol_mc',P.manager?.com,'Manager commission')}</td><td>${inp('pol_mi',P.manager?.inc,'Manager incentive')}</td></tr>
+  <tr><td><b>Director</b></td><td>All their sector's sales</td><td>${inp('pol_dc',P.director?.com,'Director commission')}</td><td>${inp('pol_di',P.director?.inc,'Director incentive')}</td></tr>
+  </tbody></table></div>
+  <p class="small mute">0.25% = 2,500 EGP per million. A deal's type comes from its channel and source: channel Employee = no commission for anyone, source "Personal" = personal, channel Direct = direct, anything else = indirect.</p>
+  <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
+  <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
+  <div class="card" style="max-width:820px;margin-top:16px"><h3>Backup &amp; restore</h3>
+  <p class="small mute">A backup is one file with every deal, client (with their documents), team member, broker and the policy. Use it to keep a copy or to move the system to another place.</p>
+  <div class="bar" style="margin-bottom:0"><button class="btn" id="bkOut">Download full backup</button>
+  <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Restore from backup…<input type="file" id="bkIn" accept="application/json,.json" style="display:none"></label>
+  <span class="small" id="bkMsg"></span></div></div>`;
+}
+
+/* ---------- backup ---------- */
+const readAsset = async id => window.__readAsset ? window.__readAsset(id) : (await fetch('/_blob/'+encodeURIComponent(id))).blob();
+const toB64 = b => new Promise((res,rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]||''); r.onerror = rej; r.readAsDataURL(b); });
+const fromB64 = (d,type) => { const bin = atob(d), u = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return new Blob([u],{type}); };
+function bindBackup(){
+  const msg = t => { const m=$('#bkMsg'); if (m) m.textContent = t; };
+  $('#bkOut').onclick = async () => {
+    const strip = a => a.map(({id,...d}) => ({id, data:d}));
+    const out = {app:'ARX Sales Operations', version:1, exportedAt:new Date().toISOString(),
+      deals:strip(S.deals), people:strip(S.people), brokers:strip(S.brokers), clients:strip(S.clients), policy:S.policy, files:{}};
+    const ids = S.clients.flatMap(c => (c.docs||[]).map(x => x.id)); let n = 0;
+    for (const id of ids) { msg(`Packing documents ${++n}/${ids.length}…`); try { out.files[id] = await toB64(await readAsset(id)); } catch(e) { msg(`Could not read one document (${id}) – it is left out.`); } }
+    msg('');
+    if (!S.dl) return toast('Downloads aren\'t available here.');
+    try { await S.dl.save({filename:`ARX sales backup ${new Date().toISOString().slice(0,10)}.json`, data:new Blob([JSON.stringify(out)],{type:'application/json'})}); toast('Backup downloaded'); } catch(e) { toast('Download cancelled'); }
+  };
+  const inp = $('#bkIn');
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; let B;
+    try { B = JSON.parse(await f.text()); if (B.app !== 'ARX Sales Operations') throw 0; } catch(e) { inp.value=''; return toast('This file is not an ARX backup.'); }
+    msg(`${B.deals.length} deals, ${B.clients.length} clients, ${Object.keys(B.files||{}).length} documents. Existing records with the same id are replaced.`);
+    const go = document.createElement('button'); go.className='btn pri'; go.textContent='Restore now'; $('#bkMsg').after(go);
+    go.onclick = async () => { go.disabled = true;
+      try {
+        const map = {}; const fids = Object.keys(B.files||{}); let n = 0;
+        if (fids.length && !S.assets) throw new Error('Uploading documents needs editor access.');
+        for (const id of fids) { msg(`Uploading documents ${++n}/${fids.length}…`);
+          const meta = B.clients.flatMap(c => c.data.docs||[]).find(x => x.id===id) || {};
+          const r = await S.assets.upload(fromB64(B.files[id], meta.type||'application/octet-stream'), meta.type?{type:meta.type}:undefined); map[id] = r.id; }
+        const all = [...B.people.map(x=>['people',x]), ...B.brokers.map(x=>['brokers',x]), ...B.clients.map(x=>['clients',x]), ...B.deals.map(x=>['deals',x])];
+        n = 0; for (const [col,{id,data}] of all) { msg(`Saving records ${++n}/${all.length}…`);
+          if (col==='clients') data.docs = (data.docs||[]).filter(x => map[x.id] || !fids.length).map(x => ({...x, id: map[x.id] || x.id}));
+          await S.db.doc(col+'/'+id).set(data); }
+        if (B.policy) await S.db.doc('settings/policy').set(B.policy);
+        msg('Restore finished.'); toast('Backup restored');
+      } catch(e) { msg('Restore stopped: ' + (e.message || e.code || 'error')); }
+      go.remove(); inp.value=''; };
+  };
+}
+
+/* ---------- export ---------- */
+async function exportCSV(name, head, rows){
+  const q = v => { const s=String(v??''); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const csv = '﻿' + [head,...rows].map(r=>r.map(q).join(',')).join('\n');
+  if (!S.dl) return toast('Downloads aren\'t available here.');
+  try { await S.dl.save({filename:name, data:new Blob([csv],{type:'text/csv'})}); } catch(e){ toast('Download cancelled'); }
+}
+
+/* ---------- bindings ---------- */
+const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()=>{S.f[x.dataset.f]=x.value;render();}); const fc=$('#fClear'); if(fc) fc.onclick=()=>{Object.assign(S.f,{month:'',project:'',q:'',status:'',sales:'',manager:'',director:''}); Object.assign(S.cm,{month:'',role:''});render();}; const m=$('#fMonth'),p=$('#fProj'),st=$('#fSt'); if(m) m.onchange=()=>{S.f.month=m.value;render();}; if(p) p.onchange=()=>{S.f.project=p.value;render();}; if(st) st.onchange=()=>{S.f.status=st.value;render();}; };
+const bind = {
+  clients(){ const q=$('#cQ'); q.oninput=()=>{S.cq=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#cQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
+    $('#newCli').onclick=()=>clientForm(); document.querySelectorAll('tr.cli').forEach(tr=>tr.onclick=()=>clientForm(S.clients.find(c=>c.id===tr.dataset.id))); },
+  dashboard: onF,
+  deals(){ onF(); const q=$('#fQ'); q.oninput=()=>{S.f.q=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
+    $('#newDeal').onclick=()=>dealForm();
+    document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
+    $('#exDeals').onclick=()=>exportCSV('ARX deals.csv',['Reservation date','Contract date','Project','Building','Unit','Floor','Status','List price','Selling price','Discount %','Client','Mobile','Channel','Broker','Broker com %','Broker inc %','Sales','Managers','Directors','Note'],
+      S.deals.map(d=>[d.reservation_date,d.contract_date,d.project,d.building,d.unit,d.floor,d.status,d.list_price,d.selling_price,num(d.list_price)&&num(d.selling_price)?((1-d.selling_price/d.list_price)*100).toFixed(1):'',d.client,d.mobile,d.channel,d.broker,num(d.broker_com)*100,num(d.broker_inc)*100,list(d.sales).join(' / '),list(d.managers).join(' / '),list(d.directors).join(' / '),d.note])); },
+  commissions(){ onF(); $('#cMonth').onchange=e=>{S.cm.month=e.target.value;render();}; $('#cRole').onchange=e=>{S.cm.role=e.target.value;render();};
+    document.querySelectorAll('.paidchk').forEach(c=>c.onchange=async()=>{ const d=S.deals.find(x=>x.id===c.dataset.deal); if(!d) return;
+      const paid={...(d.paid||{})}; if(c.checked) paid[c.dataset.key]=new Date().toISOString().slice(0,10); else delete paid[c.dataset.key];
+      const open=[...document.querySelectorAll('details.person[open] summary b')].map(b=>b.textContent);
+      try{ const {id, ...body} = d; await S.db.doc('deals/'+d.id).set({...body, paid}); toast(c.checked?'Marked as paid':'Marked as not paid'); }catch(e){ c.checked=!c.checked; toast('Could not save: '+e.code); }
+      document.querySelectorAll('details.person').forEach(x=>{ if(open.includes(x.querySelector('summary b').textContent)) x.open=true; }); });
+    $('#exComm').onclick=()=>{ const L=cmLines();
+      exportCSV(`ARX commissions ${S.cm.month||'all'}.csv`,['Month','Role','Name','Building','Unit','Type','Contract date','Share','Base','Commission','Incentive','Total','Paid on'],
+        L.map(l=>[l.month,ROLES[l.role],l.name,l.deal.building,l.deal.unit,TYPE[saleType(l.deal)],l.deal.contract_date,l.share,Math.round(l.base),Math.round(l.com),Math.round(l.inc),Math.round(l.com+l.inc),l.paid])); }; },
+  team(){ document.querySelectorAll('.addP').forEach(b=>b.onclick=()=>personForm(null,b.dataset.role));
+    document.querySelectorAll('.editP').forEach(b=>b.onclick=()=>personForm(S.people.find(p=>p.id===b.dataset.id)));
+    $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
+  policy(){ bindBackup(); $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
+    sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')}};
+    if(await save('settings/policy',x)) toast('Policy saved – commissions recalculated'); }; }
+};
+
+render(); start();
+}
+</script>
+</body>
+</html>
