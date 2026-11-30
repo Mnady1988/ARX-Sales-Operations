@@ -589,7 +589,7 @@ function team(){
   const sec = (r, title, key, extra) => `<div class="card"><div class="bar" style="margin-bottom:6px"><h3>${title}</h3><button class="btn addP" data-role="${r}">+ Add</button></div>
     <div class="scroll"><table><thead><tr><th>Name</th>${extra?`<th>${extra}</th>`:''}<th class="r">Active deals</th><th></th></tr></thead><tbody>
     ${P(r).map(p=>`<tr><td>${esc(p.name)}${p.active===false?' <span class="pill">inactive</span>':''}</td>${extra?`<td>${esc(r==='sales'?p.manager:p.director)||'—'}</td>`:''}<td class="r">${cnt(p.name,key)}</td><td class="r"><button class="btn editP" data-id="${esc(p.id)}">Edit</button></td></tr>`).join('') || `<tr><td colspan="4" class="mute">None yet</td></tr>`}</tbody></table></div></div>`;
-  return `<div class="bar"><h2>Team &amp; brokers</h2></div><div class="grid2">
+  return `<div class="bar"><h2>Team &amp; brokers</h2><label class="btn amb" style="display:inline-flex;align-items:center;cursor:pointer">Import team from Excel<input type="file" id="teamFile" accept=".xlsx,.xls,.csv" style="display:none"></label></div><div class="grid2">
     ${sec('sales','Salespeople','sales','Manager')}${sec('manager','Sales managers','managers','Director')}${sec('director','Directors','directors')}
     <div class="card"><div class="bar" style="margin-bottom:6px"><h3>Brokers &amp; sources</h3><button class="btn" id="addB">+ Add</button></div>
     <div class="scroll"><table><thead><tr><th>Name</th><th>Channel</th><th class="r">Default com.</th><th class="r">Default inc.</th><th></th></tr></thead><tbody>
@@ -623,6 +623,49 @@ function brokerForm(b){
   $('#bForm').onsubmit = async e => { e.preventDefault(); const name=$('#b_name').value.trim(); if(!name) return;
     if (await save('brokers/'+(b.id||('B'+Date.now().toString(36))), {name, channel:$('#b_ch').value, com:num($('#b_com').value)/100, inc:num($('#b_inc').value)/100})) { toast('Saved'); closeDrawer(); } };
   if (b.id) $('#bDel').onclick = async () => { if (await del('brokers/'+b.id)) { toast('Deleted'); closeDrawer(); } };
+}
+
+/* ---------- team import ---------- */
+const nname = v => String(v ?? '').replace(/\s+/g,' ').trim();
+const nkey = v => nname(v).toLowerCase();
+async function importTeam(file){
+  $('#panel').innerHTML = `<div class="bar"><h2>Import team</h2><button class="btn" id="tiClose">Close</button></div><div class="empty" id="tiBox">Reading ${esc(file.name)}…</div>`;
+  $('#drawer').classList.add('open'); $('#tiClose').onclick = closeDrawer;
+  let rows;
+  try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.read(await file.arrayBuffer(), {type:'array'}); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''}); }
+  catch(e) { $('#tiBox').textContent = 'Could not read this file. Save it as .xlsx or .csv and try again.'; return; }
+  const hi = rows.findIndex(r => r.some(c => /sales/i.test(c)) && r.some(c => /manager/i.test(c)));
+  if (hi < 0) { $('#tiBox').textContent = 'The sheet needs a header row with "Sales Name", "Manager" and "Director" columns.'; return; }
+  const H = rows[hi].map(c => String(c).toLowerCase()), cs = H.findIndex(c=>/sales/.test(c)), cm = H.findIndex(c=>/manager/.test(c)), cd = H.findIndex(c=>/director/.test(c));
+  const R = rows.slice(hi+1).map(r => ({s:nname(r[cs]), m:nname(r[cm]), d:cd>=0?nname(r[cd]):''})).filter(r => r.s);
+  // what the file says
+  const want = new Map(); const put = (role, name, up) => { const k = role+'|'+nkey(name); if (!name) return; const w = want.get(k) || {role, name, ups:{}}; if (up) w.ups[up] = (w.ups[up]||0)+1; want.set(k, w); };
+  for (const r of R) { put('sales', r.s, r.m); put('manager', r.m, r.d); put('director', r.d); }
+  const upKey = {sales:'manager', manager:'director'};
+  const plan = {add:[], change:[], same:[]};
+  for (const w of want.values()) { const up = Object.entries(w.ups).sort((a,b)=>b[1]-a[1])[0]?.[0] || '';
+    const ex = S.people.find(p => p.role===w.role && nkey(p.name)===nkey(w.name));
+    if (!ex) plan.add.push({...w, up}); else if (upKey[w.role] && nkey(ex[upKey[w.role]]) !== nkey(up)) plan.change.push({...w, up, ex}); else if (ex.active===false) plan.change.push({...w, up, ex}); else plan.same.push(w); }
+  const inFile = new Set([...want.keys()]);
+  const notIn = S.people.filter(p => !inFile.has(p.role+'|'+nkey(p.name)) && p.active!==false);
+  const L = (arr, f) => arr.length ? `<ul class="small" style="margin:4px 0 0;padding-inline-start:18px;columns:2">${arr.map(x=>`<li>${f(x)}</li>`).join('')}</ul>` : '<p class="small mute" style="margin:4px 0 0">None</p>';
+  $('#tiBox').outerHTML = `<div>
+    <p class="mute" style="margin-top:0">${R.length} salespeople in the file, under ${[...want.values()].filter(w=>w.role==='manager').length} managers and ${[...want.values()].filter(w=>w.role==='director').length} directors.</p>
+    <div class="card" style="margin-bottom:10px"><h3>New (${plan.add.length})</h3>${L(plan.add, x=>`<b>${esc(x.name)}</b> <span class="mute">${ROLES[x.role]}${x.up?' · under '+esc(x.up):''}</span>`)}</div>
+    <div class="card" style="margin-bottom:10px"><h3>Changed (${plan.change.length})</h3>${L(plan.change, x=>`<b>${esc(x.name)}</b> <span class="mute">${x.ex.active===false?'reactivated':esc(x.ex[upKey[x.role]]||'none')+' → '+esc(x.up||'none')}</span>`)}</div>
+    <div class="card" style="margin-bottom:10px"><h3>Not in the file (${notIn.length})</h3>${L(notIn, p=>`${esc(p.name)} <span class="mute">${ROLES[p.role]}</span>`)}
+      ${notIn.length?`<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" class="chk" id="tiInact"> Mark them inactive (they stay on their old deals, but leave the pick lists)</label>`:''}</div>
+    <p class="small mute">${plan.same.length} people are already up to date. Existing deals are not changed.</p>
+    <div class="bar"><button class="btn pri" id="tiGo" ${plan.add.length+plan.change.length||notIn.length?'':'disabled'}>Apply changes</button><span class="small" id="tiMsg"></span></div></div>`;
+  $('#tiGo').onclick = async () => { const b = $('#tiGo'); b.disabled = true; let n = 0; const msg = t => $('#tiMsg').textContent = t;
+    try {
+      for (const [i,x] of plan.add.entries()) { msg(`Saving ${++n}…`); const d = {name:x.name, role:x.role, active:true}; if (upKey[x.role]) d[upKey[x.role]] = x.up;
+        if (!(await save('people/P' + Date.now().toString(36) + i, d))) throw 0; }
+      for (const x of plan.change) { msg(`Saving ${++n}…`); const {id, ...body} = x.ex; const d = {...body, active:true}; if (upKey[x.role]) d[upKey[x.role]] = x.up; if (!(await save('people/'+id, d))) throw 0; }
+      if ($('#tiInact')?.checked) for (const p of notIn) { msg(`Saving ${++n}…`); const {id, ...body} = p; if (!(await save('people/'+id, {...body, active:false}))) throw 0; }
+      toast('Team updated'); closeDrawer();
+    } catch(e) { msg('Stopped – some changes were not saved.'); b.disabled = false; } };
 }
 
 /* ---------- policy ---------- */
@@ -716,7 +759,7 @@ const bind = {
     $('#exComm').onclick=()=>{ const L=cmLines();
       exportCSV(`ARX commissions ${S.cm.month||'all'}.csv`,['Month','Role','Name','Building','Unit','Type','Contract date','Share','Base','Commission','Incentive','Total','Paid on'],
         L.map(l=>[l.month,ROLES[l.role],l.name,l.deal.building,l.deal.unit,TYPE[saleType(l.deal)],l.deal.contract_date,l.share,Math.round(l.base),Math.round(l.com),Math.round(l.inc),Math.round(l.com+l.inc),l.paid])); }; },
-  team(){ document.querySelectorAll('.addP').forEach(b=>b.onclick=()=>personForm(null,b.dataset.role));
+  team(){ const tf=$('#teamFile'); tf.onchange=()=>{ const f=tf.files[0]; tf.value=''; if(f) importTeam(f); }; document.querySelectorAll('.addP').forEach(b=>b.onclick=()=>personForm(null,b.dataset.role));
     document.querySelectorAll('.editP').forEach(b=>b.onclick=()=>personForm(S.people.find(p=>p.id===b.dataset.id)));
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
   policy(){ bindBackup(); $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
