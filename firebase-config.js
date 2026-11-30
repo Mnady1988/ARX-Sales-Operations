@@ -1,8 +1,10 @@
-// Paste your Firebase web app config here (Firebase console → Project settings → Your apps → Web app → Config).
+// Firebase web app config (Firebase console → Project settings → Your apps → ARX Web).
 // These values are not secret: access to the data is controlled by firestore.rules and the admins list.
 window.FIREBASE_CONFIG = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyCoAwmVUgu9dgs4I5-M1RXLT1Wf-IbAVJY",
+  authDomain: "arx-operations-system.firebaseapp.com",
+  projectId: "arx-operations-system",
+  storageBucket: "arx-operations-system.firebasestorage.app",
+  messagingSenderId: "570811061379",
+  appId: "1:570811061379:web:8ab736f93f7b2d63d777b6"
 };
