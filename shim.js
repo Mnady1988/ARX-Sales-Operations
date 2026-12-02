@@ -59,9 +59,24 @@ window.__RES_BG = 'reservation-form.jpg';
   auth.onAuthStateChanged(async u => {
     if (!u) return login();
     if (started) return;
-    try { const a = await fs.doc('admins/' + u.email).get(); if (!a.exists) throw 0; }
-    catch (e) { await auth.signOut(); return login(`${u.email} is not allowed to use this system. Ask the owner to add it in Firestore → admins.`); }
+    let me;
+    try { const a = await fs.doc('admins/' + u.email).get(); if (!a.exists) throw 0; me = { email: u.email, ...a.data() }; }
+    catch (e) { await auth.signOut(); return login(`${u.email} is not allowed to use this system. Ask the owner to add you on the Users page.`); }
     started = true; signOutButton(u.email); main('<div class="empty">Loading your data…</div>');
-    ready({ db: fs, assets, downloads, user: { id: async () => u.uid } });
+    // live permissions: the owner's ticks apply straight away; removed users are signed out
+    fs.doc('admins/' + u.email).onSnapshot(s => {
+      if (!s.exists) return auth.signOut().then(() => location.reload());
+      me = { email: u.email, ...s.data() }; window.dispatchEvent(new CustomEvent('arx-me', { detail: me }));
+    }, () => {});
+    const invite = async email => {
+      // a second Firebase instance creates the account so the owner stays signed in
+      const sec = firebase.apps.find(x => x.name === 'invite') || firebase.initializeApp(cfg, 'invite');
+      const sa = sec.auth(); await sa.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      const r = new Uint8Array(24); crypto.getRandomValues(r);
+      try { await sa.createUserWithEmailAndPassword(email, btoa(String.fromCharCode(...r)) + 'aA1!'); await sa.signOut(); }
+      catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; }
+      await auth.sendPasswordResetEmail(email);
+    };
+    ready({ db: fs, assets, downloads, user: { id: async () => u.uid, me: () => me, invite } });
   });
 })();

@@ -1,17 +1,53 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only people whose email has a document in /admins can read or write anything.
-    function allowed() {
-      return request.auth != null
-        && request.auth.token.email != null
-        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
-    }
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function mePath() { return /databases/$(database)/documents/admins/$(request.auth.token.email); }
+    function allowed() { return signedIn() && exists(mePath()); }
+    function me() { return get(mePath()).data; }
+    function owner() { return allowed() && me().role == 'owner'; }
+    // owner can do everything; everyone else only what is ticked on the Users page
+    function can(k) { return allowed() && (me().role == 'owner' || me().get('perms', {}).get(k, false) == true); }
+    function only(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
     match /admins/{email} {
-      allow read: if request.auth != null && request.auth.token.email == email;
+      allow read: if signedIn() && (request.auth.token.email == email || owner());
+      allow write: if owner();
     }
-    match /{document=**} {
-      allow read, write: if allowed();
+    match /deals/{id} {
+      allow read: if allowed();
+      allow create: if can('deals_edit') || can('backup');
+      allow update: if can('deals_edit') || can('backup')
+        || (can('commissions_pay') && only(['paid']))
+        || (can('clients_edit') && only(['client', 'client_id']));
+      allow delete: if can('deals_delete') || can('backup');
+    }
+    match /clients/{id} {
+      allow read: if can('clients_view') || can('deals_view') || can('backup');
+      allow create, update: if can('clients_edit') || can('deals_edit') || can('backup');
+      allow delete: if can('clients_delete') || can('backup');
+    }
+    match /files/{id} {
+      allow read: if can('clients_view') || can('deals_view') || can('backup');
+      allow create, update: if can('clients_edit') || can('backup');
+      allow delete: if can('clients_edit') || can('clients_delete') || can('backup');
+      match /parts/{p} {
+        allow read: if can('clients_view') || can('deals_view') || can('backup');
+        allow create, update: if can('clients_edit') || can('backup');
+        allow delete: if can('clients_edit') || can('clients_delete') || can('backup');
+      }
+    }
+    match /people/{id} {
+      allow read: if allowed();
+      allow write: if can('team_edit') || can('backup');
+    }
+    match /brokers/{id} {
+      allow read: if allowed();
+      allow write: if can('team_edit') || can('backup');
+    }
+    match /settings/{id} {
+      allow read: if allowed();
+      allow write: if can('policy') || can('backup');
     }
   }
 }

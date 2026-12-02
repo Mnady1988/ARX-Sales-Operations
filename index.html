@@ -98,7 +98,7 @@ details.person[open] summary{background:var(--soft)}
   <img id="logo" alt="ARX Development">
   <span class="ttl">Sales Operations</span>
   <nav id="nav">
-    <a href="#dashboard">Dashboard</a><a href="#deals">Deals</a><a href="#clients">Clients</a><a href="#commissions">Commissions</a><a href="#team">Team &amp; brokers</a><a href="#policy">Policy</a>
+    <a href="#dashboard">Dashboard</a><a href="#deals">Deals</a><a href="#clients">Clients</a><a href="#commissions">Commissions</a><a href="#team">Team &amp; brokers</a><a href="#policy">Policy</a><a href="#users" style="display:none">Users</a>
   </nav>
 </header>
 <main id="main"><div class="empty">Loading your data…</div></main>
@@ -119,6 +119,77 @@ const PIPE = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
 const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker'};
 const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
   f:{month:'',project:'',q:'',status:'',sales:'',manager:'',director:''}, cm:{month:'',role:''}};
+
+/* ---------- users & permissions ---------- */
+const PERMS = [
+  ['Dashboard', [['dashboard','See the dashboard']]],
+  ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form']]],
+  ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients']]],
+  ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
+  ['Team', [['team_view','See team & brokers'],['team_edit','Add, edit & import team and brokers']]],
+  ['Settings', [['policy','Edit commission policy'],['backup','Backup & restore']]]
+];
+const PKEYS = PERMS.flatMap(([,l]) => l.map(([k]) => k));
+const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', commissions_pay:'commissions_view', team_edit:'team_view'};
+const PRESETS = {
+  ops: ['Operations – deals & clients', ['dashboard','deals_view','deals_edit','print','clients_view','clients_edit','commissions_view','team_view']],
+  clients: ['Clients only', ['clients_view','clients_edit','deals_view']],
+  view: ['View only', ['dashboard','deals_view','clients_view','commissions_view','team_view']],
+  all: ['Everything (except users)', PKEYS],
+  none: ['No access', []]
+};
+const presetPerms = k => Object.fromEntries(PKEYS.map(p => [p, PRESETS[k][1].includes(p)]));
+const isOwner = () => !S.me || S.me.role === 'owner';
+const can = k => isOwner() || !!(S.me.perms || {})[k];
+const TABS = {dashboard:()=>can('dashboard'), deals:()=>can('deals_view'), clients:()=>can('clients_view'), commissions:()=>can('commissions_view'), team:()=>can('team_view'), policy:()=>can('policy')||can('backup'), users:()=>!!(S.me && S.me.role==='owner' && S.U && S.U.invite)};
+function gate(){
+  const hide = (sel, ok) => { if (!ok) document.querySelectorAll(sel).forEach(e => e.style.display = 'none'); };
+  const lock = (sel, ok, keep=[]) => { const f = $(sel); if (!f || ok) return; f.querySelectorAll('input,select,textarea').forEach(i => i.disabled = true);
+    f.querySelectorAll('button').forEach(b => { if (!keep.includes(b.id)) b.style.display = 'none'; }); };
+  document.querySelectorAll('#nav a').forEach(a => { const t = a.getAttribute('href').slice(1); a.style.display = TABS[t] && TABS[t]() ? '' : 'none'; });
+  hide('#newDeal,#cNewDeal', can('deals_edit')); lock('#dForm', can('deals_edit'), ['dPrint','dDel','dDelY']);
+  hide('#dDel', can('deals_delete')); hide('#dPrint', can('print'));
+  hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
+  if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
+  document.querySelectorAll('.paidchk').forEach(c => c.disabled = !can('commissions_pay'));
+  hide('.addP,.editP,#addB,.editB', can('team_edit')); if (!can('team_edit')) { const t = $('#teamFile'); if (t) t.closest('label').style.display = 'none'; }
+  if (!can('policy')) { document.querySelectorAll('[id^="pol_"]').forEach(i => i.disabled = true); hide('#polSave', false); }
+  if (!can('backup')) { const b = $('#bkOut'); if (b) b.closest('.card').style.display = 'none'; }
+}
+function usersView(){
+  const L = (S.admins||[]).slice().sort((a,b) => (a.role==='owner'?0:1)-(b.role==='owner'?0:1) || (a.name||a.id).localeCompare(b.name||b.id));
+  const card = a => a.role==='owner' ? `<div class="card" style="margin-top:14px"><div class="bar" style="margin:0"><div><h3 style="margin:0">${esc(a.name||'Owner')}</h3><span class="small mute">${esc(a.id)}</span></div><span class="pill">Owner · full access</span></div></div>`
+    : `<div class="card" style="margin-top:14px"><div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">${esc(a.name||a.id)}</h3><span class="small mute">${esc(a.id)}</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="uPre" data-u="${esc(a.id)}" aria-label="Apply a preset"><option value="">Apply preset…</option>${Object.entries(PRESETS).map(([k,[l]])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <button class="btn uInv" data-u="${esc(a.id)}">Resend invite</button><button class="btn dng uDel" data-u="${esc(a.id)}">Remove access</button></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 18px">${PERMS.map(([g,l]) => `<div><div class="small" style="font-weight:600;margin-bottom:4px">${g}</div>${l.map(([k,lab]) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer"><input type="checkbox" class="chk uP" data-u="${esc(a.id)}" data-k="${k}" ${(a.perms||{})[k]?'checked':''}> ${esc(lab)}</label>`).join('')}</div>`).join('')}</div></div>`;
+  return `<div class="bar"><h2>Users &amp; permissions</h2></div>
+  <div class="card" style="max-width:900px"><h3>Add a user</h3>
+    <form class="form" id="uNew" autocomplete="off"><label>Name<input id="u_name" required></label><label>Work email<input id="u_email" type="email" required></label>
+    <label>Start with<select id="u_pre">${Object.entries(PRESETS).filter(([k])=>k!=='none').map(([k,[l]])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+    <div class="foot wide" style="position:static;margin-top:4px"><button class="btn pri">Add user &amp; email invite</button> <span class="small" id="uMsg"></span></div></form>
+    <p class="small mute" style="margin-bottom:0">They get an email with a link to set their own password, then sign in on this page. Tick or untick any box below at any time – it takes effect on their screen straight away.</p></div>
+  <div style="max-width:900px">${L.map(card).join('')}</div>`;
+}
+function bindUsers(){
+  const doc = id => (S.admins||[]).find(a => a.id === id);
+  const put = async (id, perms) => { const {id:_, ...a} = doc(id); try { await S.db.doc('admins/'+id).set({...a, perms, updatedAt:new Date().toISOString()}); return true; } catch(e){ toast('Could not save: '+e.code); render(); return false; } };
+  document.querySelectorAll('.uP').forEach(c => c.onchange = async () => { const id = c.dataset.u, k = c.dataset.k, p = {...(doc(id).perms||{}), [k]:c.checked};
+    if (c.checked && NEEDS[k]) p[NEEDS[k]] = true;
+    if (!c.checked) for (const [x,need] of Object.entries(NEEDS)) if (need === k) p[x] = false;
+    if (await put(id, p)) toast('Permissions updated'); });
+  document.querySelectorAll('.uPre').forEach(s => s.onchange = async () => { if (s.value && await put(s.dataset.u, presetPerms(s.value))) toast('Preset applied: '+PRESETS[s.value][0]); });
+  document.querySelectorAll('.uInv').forEach(b => b.onclick = async () => { b.disabled = true; try { await S.U.invite(b.dataset.u); toast('Invite email sent to '+b.dataset.u); } catch(e){ toast('Could not send: '+(e.code||e.message)); } b.disabled = false; });
+  document.querySelectorAll('.uDel').forEach(b => b.onclick = () => { if (b.dataset.sure) return del('admins/'+b.dataset.u).then(ok => ok && toast('Access removed'));
+    b.dataset.sure = 1; b.textContent = 'Sure? They can\'t sign in after this'; });
+  $('#uNew').onsubmit = async e => { e.preventDefault(); const email = $('#u_email').value.trim().toLowerCase(), name = $('#u_name').value.trim(), msg = t => $('#uMsg').textContent = t;
+    if (doc(email)) return msg('This email already has access – change its boxes below.');
+    msg('Adding…');
+    try { await S.db.doc('admins/'+email).set({name, role:'staff', perms:presetPerms($('#u_pre').value), createdAt:new Date().toISOString()}); }
+    catch(x){ return msg('Could not add: '+x.code); }
+    try { await S.U.invite(email); toast(`${name} added – invite sent to ${email}`); }
+    catch(x){ toast(`${name} added, but the invite email failed (${x.code||x.message}). Use "Resend invite".`); } };
+}
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -161,12 +232,16 @@ async function start(){
   S.dl = await claude.use('downloads'); S.assets = await claude.use('assets');
   if (!db) { $('#main').innerHTML = '<div class="empty">The database isn\'t available in this view. Open the system from your Claude account to see and edit deals.</div>'; return; }
   S.db = db;
+  S.U = await claude.use('user'); S.me = S.U && S.U.me ? S.U.me() : null;
+  window.addEventListener('arx-me', e => { S.me = e.detail; subs(); render(); });
   const timer = setTimeout(()=>{ if(!S.loaded.deals) $('#main').innerHTML='<div class="empty">Still waiting for the database… check your connection.</div>'; },10000);
   const sub = (path, key) => db.collection(path).onSnapshot(snap => {
     S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
     if (key==='deals') clearTimeout(timer); render();
-  }, e => { S.loaded[key]=true; toast('Could not load '+key+': '+e.code); render(); });
-  sub('deals','deals'); sub('people','people'); sub('brokers','brokers'); sub('clients','clients');
+  }, e => { S.loaded[key]=true; S[key]=[]; S.on[key]=false; if (e.code!=='permission-denied') toast('Could not load '+key+': '+e.code); render(); });
+  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users()};
+    for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
+  S.on = {}; subs();
   db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
 }
 
@@ -177,14 +252,15 @@ async function save(path, data){
 async function del(path){ try { await S.db.doc(path).delete(); return true; } catch(e){ toast('Delete failed: '+e.code); return false; } }
 
 /* ---------- routing ---------- */
-const VIEWS = {dashboard, deals, clients, commissions, team, policyView};
-function route(){ const h=(location.hash||'#dashboard').slice(1); return {dashboard:1,deals:1,clients:1,commissions:1,team:1,policy:1}[h] ? h : 'dashboard'; }
+const VIEWS = {dashboard, deals, clients, commissions, team, policyView, users:usersView};
+function route(){ const h=(location.hash||'#dashboard').slice(1); if (TABS[h] && TABS[h]()) return h; return Object.keys(TABS).find(t => TABS[t]()) || ''; }
 function render(){
   const r = route();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href')==='#'+r));
-  if (!S.loaded.deals) return;
+  if (!S.loaded.deals) return gate();
+  if (!r) { $('#main').innerHTML = '<div class="empty">Your account has no permissions yet. Ask the owner to tick what you need on the Users page.</div>'; gate(); return; }
   $('#main').innerHTML = (r==='policy' ? policyView : VIEWS[r])();
-  bind[r] && bind[r]();
+  bind[r] && bind[r](); gate();
 }
 window.addEventListener('hashchange', render);
 
@@ -762,11 +838,13 @@ const bind = {
   team(){ const tf=$('#teamFile'); tf.onchange=()=>{ const f=tf.files[0]; tf.value=''; if(f) importTeam(f); }; document.querySelectorAll('.addP').forEach(b=>b.onclick=()=>personForm(null,b.dataset.role));
     document.querySelectorAll('.editP').forEach(b=>b.onclick=()=>personForm(S.people.find(p=>p.id===b.dataset.id)));
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
+  users: bindUsers,
   policy(){ bindBackup(); $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
     sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')}};
     if(await save('settings/policy',x)) toast('Policy saved – commissions recalculated'); }; }
 };
 
+new MutationObserver(gate).observe(document.getElementById('panel'), {childList:true});
 render(); start();
 }
 </script>
