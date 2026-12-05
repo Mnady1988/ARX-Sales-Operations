@@ -136,6 +136,11 @@ body.rpt-open{overflow:hidden}
 #rPages td:nth-child(3),#rPages td:nth-child(4){white-space:normal;max-width:30mm}
 #rPages th,#rPages td{padding-left:.7mm;padding-right:.7mm}
 #rPages .n{text-align:right;font-variant-numeric:tabular-nums}
+#rPages table.ach td{white-space:nowrap;max-width:none}
+#rPages table.ach .cn{color:#6B7480;font-size:6pt}
+#rPages table.ach .cx b{color:#8a929c;font-weight:500}
+#rPages table.ach .tot{background:#fff6e3}
+#rPages table.ach{margin-bottom:2mm}
 #rPages tfoot td{font-weight:700;color:#0F5B8E;border-top:1.5px solid #E3A22C;border-bottom:none;background:#fff}
 @media print{
   @page{size:A4;margin:0}
@@ -440,6 +445,16 @@ function reportBuild(){
     K.canc.length && `<li>${dl(K.canc.length)} cancelled, worth ${f1(sum(K.canc))}M EGP, ${K.canc.length==1?'is':'are'} excluded from all figures.</li>`
   ].filter(Boolean).join('');
   const ctd = act.filter(d => ctOn(d) && ctNext(d) < 4), late = ctd.filter(ctLate);
+  const ACOL = [...RST, 'Cancelled'];
+  const achRows = (key, up) => { const m = new Map(); for (const d of rows) { const P = list(d[key]); const w = 1/Math.max(1,P.length);
+      for (const n of (P.length?P:['(none)'])) { const g = m.get(n) || {name:n, up:(S.people.find(x=>x.name===n&&x[up])||{})[up]||'', v:{}, c:{}}; g.v[d.status]=(g.v[d.status]||0)+sp(d)*w; g.c[d.status]=(g.c[d.status]||0)+w; m.set(n,g); } }
+    const L = [...m.values()]; L.forEach(g => { g.t = RST.reduce((t,s)=>t+(g.v[s]||0),0); g.n = RST.reduce((t,s)=>t+(g.c[s]||0),0); }); return L.sort((a,b)=>b.t-a.t); };
+  const cell = (v,c) => v ? `<b>${f1(v)}</b><span class="cn"> · ${nf(c)}</span>` : '<span class="cn">—</span>';
+  const achTbl = (key, up, upLab) => { const L = achRows(key, up); const T = {v:{},c:{}}; L.forEach(g => ACOL.forEach(s => { T.v[s]=(T.v[s]||0)+(g.v[s]||0); T.c[s]=(T.c[s]||0)+(g.c[s]||0); }));
+    return `<table class="ach"><thead><tr><th>Name</th>${up?`<th>${upLab}</th>`:''}${ACOL.map(s=>`<th class="n">${s==='Contract in Progress'?'Contract in prog.':s}</th>`).join('')}<th class="n">Total active</th></tr></thead><tbody>
+      ${L.map(g=>`<tr><td><b>${esc(g.name)}</b></td>${up?`<td>${esc(g.up)}</td>`:''}${ACOL.map(s=>`<td class="n${s==='Cancelled'?' cx':''}">${cell(g.v[s],g.c[s])}</td>`).join('')}<td class="n tot">${cell(g.t,g.n)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="${up?2:1}">Total</td>${ACOL.map(s=>`<td class="n">${cell(T.v[s],T.c[s])}</td>`).join('')}<td class="n">${cell(RST.reduce((t,s)=>t+(T.v[s]||0),0), RST.reduce((t,s)=>t+(T.c[s]||0),0))}</td></tr></tfoot></table>`; };
+  const achHint = 'Value in millions EGP · number of deals · shared deals count 50/50 · Total active excludes cancelled';
   const blocks = [
     `<div class="blk"><div class="title"><div class="eyebrow">Sales Performance Report</div><h1>Sales Report</h1><div class="sub">${rPeriod()}${R.project?' · '+esc(R.project):''} · generated ${rFmt(new Date().toISOString().slice(0,10))}</div></div>
      <p class="lede">Active deals total <b>${f1(tot)}M EGP</b> across <b>${dl(act.length)}</b>, and <b>${pc(sum(con),tot)}%</b> of that value is contracted. The rest is still in the pipeline.</p>
@@ -447,6 +462,9 @@ function reportBuild(){
      ${kpi('Reserved',f1(sum(K.res)),'M EGP',dl(K.res.length))}${kpi('Deposit & hold',f1(sum(K.dep)+sum(K.hold)),'M EGP',`${dl(K.dep.length)} deposit · ${dl(K.hold.length)} hold`)}${kpi('Avg. discount on contracted',avgDisc.toFixed(1),'%','below list price')}</div></div>`,
     sec('Key takeaways','',`<ul class="tk">${tk}</ul>`),
     sec('Value by deal status','Value in millions EGP · number of deals', bars(statusG, RST)),
+    sec('Achievement by director', achHint, achTbl('directors')),
+    sec('Achievement by manager', achHint, achTbl('managers','director','Director')),
+    sec('Achievement by salesperson', achHint, achTbl('sales','manager','Manager')),
     sec('Sales team performance','Active deal value per salesperson in millions EGP, split by status · number of deals · a shared deal counts 50/50', leg(RST)+bars(S_, RST)),
     sec('Team performance by manager','Active deal value per sales manager in millions EGP · number of deals · shared deals count 50/50', leg(RST)+bars(M_, RST)),
     sec('Directors','Active deal value per director in millions EGP · number of deals', leg(RST)+bars(D_, RST)),
