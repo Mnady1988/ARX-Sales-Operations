@@ -1,5 +1,6 @@
 /* Firebase backend for ARX Sales Operations (replaces the Claude artifact runtime). */
 window.__RES_BG = 'reservation-form.jpg';
+window.__RPT_IMG = { header: 'report-header.png', footer: 'report-footer.png', mark: 'report-mark.png' };
 (function () {
   let ready; const once = new Promise(r => ready = r);
   window.claude = { use: n => once.then(x => x[n] || null) };

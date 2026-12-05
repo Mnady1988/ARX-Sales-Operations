@@ -86,6 +86,66 @@ details.person[open] summary{background:var(--soft)}
 .phead span:not(:first-child),details.person summary span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .lines{padding:4px 8px 12px 24px}
 @media(max-width:700px){details.person summary,.phead{grid-template-columns:1fr 1fr 1fr}.hide-s{display:none}nav a{padding:12px 9px}.top .ttl{display:none}}
+
+/* sales report */
+#rptWrap{position:fixed;inset:0;z-index:60;background:#e9edf2;overflow:auto;padding:0 0 30px}
+body.rpt-open{overflow:hidden}
+#rptWrap .rtool{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;padding:10px 18px;border-bottom:1px solid #d9dee4;color:#1F2A36}
+#rptWrap .rtool label{display:flex;gap:6px;align-items:center;font-size:13px}
+#rptWrap .rhelp{text-align:center;color:#6B7480;margin:8px 0}
+#rPages .pg{width:210mm;height:297mm;position:relative;overflow:hidden;background:#fff;margin:0 auto 14px;box-shadow:0 2px 10px #0002;color:#1F2A36;font-family:Inter,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#rPages .hd{position:absolute;top:8mm;left:0;width:210mm}
+#rPages .ft{position:absolute;bottom:4mm;left:0;width:210mm}
+#rPages .wm{position:absolute;top:60mm;left:0;width:210mm;opacity:.55}
+#rPages .hdf{position:absolute;top:0;left:0;right:0;height:14mm;background:#0F5B8E;border-bottom:2mm solid #E3A22C}
+#rPages .pgn{position:absolute;bottom:33mm;right:14mm;font-size:7.5pt;color:#6B7480}
+#rPages .body{position:absolute;top:42mm;left:16mm;right:16mm;bottom:38mm;overflow:hidden}
+#rPages .eyebrow{font-family:Poppins;font-size:8.5pt;letter-spacing:.22em;text-transform:uppercase;color:#E3A22C;font-weight:600}
+#rPages h1{font-family:Poppins;font-weight:700;font-size:26pt;color:#0F5B8E;line-height:1.15;margin:0}
+#rPages .sub{font-size:9pt;color:#6B7480;margin-top:1mm;padding-bottom:2mm;border-bottom:1.5px solid #E3A22C}
+#rPages .lede{font-size:11pt;line-height:1.5;margin:4mm 0}
+#rPages .lede b,#rPages .tk b{color:#0F5B8E}
+#rPages .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-bottom:2mm}
+#rPages .k{border:1px solid #D9DEE4;border-top:3px solid #E3A22C;padding:3.5mm 4mm;background:#ffffffd9}
+#rPages .k.dark{background:#0F5B8E;border-color:#0F5B8E;border-top-color:#E3A22C;color:#fff}
+#rPages .kl{font-size:7.5pt;color:#6B7480;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+#rPages .k.dark .kl,#rPages .k.dark .ks{color:#C9DAE8}
+#rPages .kv{font-family:Poppins;font-size:20pt;font-weight:600;color:#0F5B8E;line-height:1.25;margin-top:1mm}
+#rPages .k.dark .kv{color:#fff}
+#rPages .kv small{font-size:9pt;font-weight:500;margin-left:1.2mm;color:#E3A22C}
+#rPages .ks{font-size:8pt;color:#6B7480;margin-top:.5mm}
+#rPages h2{font-family:Poppins;font-size:13pt;font-weight:600;color:#0F5B8E;margin:4mm 0 .8mm;padding-left:3mm;border-left:3px solid #E3A22C}
+#rPages .hint{font-size:8pt;color:#6B7480;margin:0 0 2.5mm}
+#rPages .tk{list-style:none;margin:0 0 2mm;padding:0}
+#rPages .tk li{font-size:9.3pt;line-height:1.4;padding-left:5mm;position:relative;margin-bottom:1.6mm}
+#rPages .tk li::before{content:'';position:absolute;left:0;top:2mm;width:2mm;height:2mm;background:#E3A22C}
+#rPages .rb{display:grid;gap:1.6mm;margin-bottom:2mm}
+#rPages .rr{display:grid;grid-template-columns:44mm 1fr 30mm;gap:3mm;align-items:center;font-size:8.5pt}
+#rPages .rn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rPages .rt{display:flex;height:4.2mm;background:#f1f4f7}
+#rPages .rt i{display:block;height:100%}
+#rPages .rv{font-size:8pt;color:#6B7480;white-space:nowrap}
+#rPages .rv b{color:#1F2A36}
+#rPages .rleg{display:flex;gap:5mm;font-size:8pt;color:#6B7480;margin-bottom:2mm;flex-wrap:wrap}
+#rPages .rleg i,#rPages .dot{display:inline-block;width:2.6mm;height:2.6mm;margin-right:1.5mm;vertical-align:-.3mm}
+#rPages .notes{font-size:8pt;line-height:1.35;padding-left:5mm;margin:0}
+#rPages table{width:100%;border-collapse:collapse;font-size:6.8pt}
+#rPages th{background:#0F5B8E;color:#fff;font-weight:600;text-align:left;padding:2mm .8mm;white-space:nowrap}
+#rPages td{padding:1.05mm .8mm;border-bottom:.6px solid #D9DEE4;background:#ffffffe0;white-space:nowrap}
+#rPages tbody tr:nth-child(even) td{background:#f4f7faeb}
+#rPages td:nth-child(3),#rPages td:nth-child(4){white-space:normal;max-width:30mm}
+#rPages th,#rPages td{padding-left:.7mm;padding-right:.7mm}
+#rPages .n{text-align:right;font-variant-numeric:tabular-nums}
+#rPages tfoot td{font-weight:700;color:#0F5B8E;border-top:1.5px solid #E3A22C;border-bottom:none;background:#fff}
+@media print{
+  @page{size:A4;margin:0}
+  body.rpt-open>*:not(#rptWrap){display:none!important}
+  body.rpt-open{background:#fff}
+  #rptWrap{position:static;background:none;padding:0;overflow:visible}
+  #rptWrap .rtool,#rptWrap .rhelp{display:none}
+  #rPages .pg{margin:0;box-shadow:none;page-break-after:always;break-after:page}
+  #rPages .pg:last-child{page-break-after:auto;break-after:auto}
+}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -122,7 +182,7 @@ const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{dea
 
 /* ---------- users & permissions ---------- */
 const PERMS = [
-  ['Dashboard', [['dashboard','See the dashboard']]],
+  ['Dashboard', [['dashboard','See the dashboard'],['reports','Generate sales report (PDF)']]],
   ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages']]],
   ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients']]],
   ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
@@ -132,7 +192,7 @@ const PERMS = [
 const PKEYS = PERMS.flatMap(([,l]) => l.map(([k]) => k));
 const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', commissions_pay:'commissions_view', team_edit:'team_view'};
 const PRESETS = {
-  ops: ['Operations – deals & clients', ['dashboard','deals_view','deals_edit','print','contract_stage','clients_view','clients_edit','commissions_view','team_view']],
+  ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','clients_view','clients_edit','commissions_view','team_view']],
   clients: ['Clients only', ['clients_view','clients_edit','deals_view']],
   view: ['View only', ['dashboard','deals_view','clients_view','commissions_view','team_view']],
   all: ['Everything (except users)', PKEYS],
@@ -148,7 +208,7 @@ function gate(){
     f.querySelectorAll('button').forEach(b => { if (!keep.includes(b.id)) b.style.display = 'none'; }); };
   document.querySelectorAll('#nav a').forEach(a => { const t = a.getAttribute('href').slice(1); a.style.display = TABS[t] && TABS[t]() ? '' : 'none'; });
   hide('#newDeal,#cNewDeal', can('deals_edit')); lock('#dForm', can('deals_edit'), ['dPrint','dDel','dDelY']);
-  hide('#dDel', can('deals_delete')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
+  hide('#dDel', can('deals_delete')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
   hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
   document.querySelectorAll('.paidchk').forEach(c => c.disabled = !can('commissions_pay'));
@@ -303,7 +363,7 @@ function dashboard(){
   return `<div class="bar"><h2>${esc(who.length?who.join(' · '):S.f.month?mLabel(S.f.month):'All deals')}${who.length&&S.f.month?' · '+esc(mLabel(S.f.month)):''}${S.f.project?' · '+esc(S.f.project):''}</h2>
     <select id="fMonth" aria-label="Month">${opts(months(),S.f.month,'All months')}</select>
     <select id="fProj" aria-label="Project">${opts(projects(),S.f.project,'All projects')}</select>${pfSelects()}
-    ${anyPF()||S.f.month||S.f.project?'<button class="btn" id="fClear">Clear filters</button>':''}</div>
+    ${anyPF()||S.f.month||S.f.project?'<button class="btn" id="fClear">Clear filters</button>':''}<button class="btn amb" id="rptBtn">Sales report (PDF)</button></div>
   ${who.length?`<p class="small mute" style="margin:-6px 0 12px">Values show ${esc(who[0])}'s share (shared deals count 50/50). Commission shows only what the selected people earn.</p>`:''}
   <div class="kpis">
     <div class="card kpi hero"><div class="l">Active deal value</div><div class="v">${fM(tot)}<small>M EGP</small></div><div class="s">${plural(cnt(act),'deal')} · cancelled excluded</div></div>
@@ -326,6 +386,95 @@ function dashboard(){
       ${late.length?`<a href="#deals" class="ctGo" data-ct="Late" style="display:flex;justify-content:space-between;text-decoration:none;color:var(--bad);padding:8px 10px;border:1px solid var(--bad);border-radius:8px"><span>Late (over ${LATE_DAYS} days in the same step)</span><b>${late.length}</b></a>`:''}</div></div>`; })()}
     <div class="card"><h3>Brokers &amp; sources</h3>${barRows([...brk.values()].sort((a,b)=>b.t-a.t),['Contracted'])}</div>
   </div>`;
+}
+
+/* ---------- sales report (A4, printable to PDF) ---------- */
+const RPT_IMG = window.__RPT_IMG || null;
+const RST = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
+const rDate = d => d.reservation_date || d.contract_date || '';
+function reportOpen(){
+  const ds = S.deals.map(rDate).filter(Boolean).sort();
+  const R = S.rpt = S.rpt || {from: S.f.month ? S.f.month+'-01' : (ds[0]||''), to: S.f.month ? S.f.month+'-31' : (ds[ds.length-1]||''), project: S.f.project||''};
+  let w = $('#rptWrap'); if (!w) { w = document.createElement('div'); w.id = 'rptWrap'; document.body.appendChild(w); }
+  w.innerHTML = `<div class="rtool"><b style="font-family:Poppins;color:#0F5B8E">Sales report</b>
+    <label>From <input type="date" id="r_from" value="${esc(R.from)}"></label><label>To <input type="date" id="r_to" value="${esc(R.to)}"></label>
+    <select id="r_proj" aria-label="Project">${opts(projects(),R.project,'All projects')}</select>
+    <span style="flex:1"></span><button class="btn pri" id="r_pdf">Download PDF</button><button class="btn" id="r_close">Close</button></div>
+    <div class="rhelp small">In the print window choose <b>Save as PDF</b> as the destination.</div><div id="rPages"></div>`;
+  document.body.classList.add('rpt-open');
+  const upd = () => { R.from = $('#r_from').value; R.to = $('#r_to').value; R.project = $('#r_proj').value; reportBuild(); };
+  ['r_from','r_to','r_proj'].forEach(id => $('#'+id).onchange = upd);
+  $('#r_close').onclick = () => { w.remove(); document.body.classList.remove('rpt-open'); };
+  $('#r_pdf').onclick = () => { const t = document.title; document.title = `ARX Sales Report - ${rPeriod()}`; window.print(); document.title = t; };
+  reportBuild();
+}
+const rFmt = s => { const d = new Date(s+'T00:00:00Z'); return isNaN(d) ? '' : d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}); };
+const rPeriod = () => `${rFmt(S.rpt.from)||'start'} – ${rFmt(S.rpt.to)||'today'}`;
+function reportBuild(){
+  const R = S.rpt;
+  const rows = S.deals.filter(d => { const x = rDate(d); return (!R.from || x >= R.from) && (!R.to || x <= R.to) && (!R.project || d.project===R.project); });
+  const host = $('#rPages');
+  if (!rows.length) { host.innerHTML = '<div class="empty" style="background:#fff;max-width:210mm;margin:0 auto">No deals in this period.</div>'; return; }
+  const act = rows.filter(d => d.status!=='Cancelled'), sp = d => num(d.selling_price), sum = a => a.reduce((t,d)=>t+sp(d),0);
+  const tot = sum(act), by = s => rows.filter(d=>d.status===s), con = by('Contracted'), f1 = v => (v/1e6).toFixed(1), pc = (a,b) => b ? (a/b*100).toFixed(1) : '0.0';
+  const dl = n => `${(+n).toLocaleString('en-US',{maximumFractionDigits:1})} deal${n==1?'':'s'}`;
+  const conP = con.filter(d=>num(d.list_price)>0&&sp(d)>0), avgDisc = conP.length ? (1 - sum(conP)/conP.reduce((t,d)=>t+num(d.list_price),0))*100 : 0;
+  const prc = act.filter(d=>num(d.list_price)>0&&sp(d)>0).map(d=>({d, v:(1-sp(d)/num(d.list_price))*100})).sort((a,b)=>b.v-a.v);
+  const people = key => { const m = new Map(); for (const d of act) { const L = list(d[key]); const w = 1/Math.max(1,L.length); for (const n of (L.length?L:['(none)'])) { const g = m.get(n)||{name:n,n:0,t:0}; g.n+=w; g.t+=sp(d)*w; g[d.status]=(g[d.status]||0)+sp(d)*w; m.set(n,g); } } return [...m.values()].sort((a,b)=>b.t-a.t); };
+  const brk = (() => { const m = new Map(); for (const d of act) { const k = d.broker||d.channel||'(none)'; const g = m.get(k)||{name:k,n:0,t:0,Contracted:0}; g.n++; g.t+=sp(d); g.Contracted+=sp(d); m.set(k,g); } return [...m.values()].map(g=>(g.all=g.t,g)).sort((a,b)=>b.t-a.t); })();
+  const S_ = people('sales'), M_ = people('managers'), D_ = people('directors');
+  const L = rows.flatMap(lines), comm = L.reduce((t,l)=>t+l.com+l.inc,0);
+  const K = {cip:by('Contract in Progress'), res:by('Reserved'), dep:by('Deposit'), hold:by('Hold'), canc:by('Cancelled')};
+  const kpi = (l,v,u,s,dark) => `<div class="k${dark?' dark':''}"><div class="kl">${l}</div><div class="kv">${v}<small>${u}</small></div><div class="ks">${s}</div></div>`;
+  const nf = n => (+n).toLocaleString('en-US',{maximumFractionDigits:1});
+  const bars = (g, segs) => { const mx = Math.max(...g.map(x=>x.t),1); return `<div class="rb">${g.map(x=>`<div class="rr"><div class="rn">${esc(x.name)}</div><div class="rt">${segs.map(s=>x[s]?`<i style="width:${x[s]/mx*100}%;background:${s==='all'?'#0F5B8E':SCOL[s]}"></i>`:'').join('')}</div><div class="rv"><b>${f1(x.t)}M</b> · ${nf(x.n)}</div></div>`).join('')}</div>`; };
+  const leg = segs => `<div class="rleg">${segs.map(s=>`<span><i style="background:${SCOL[s]}"></i>${s}</span>`).join('')}</div>`;
+  const statusG = RST.map(s=>({name:s, n:by(s).length, t:sum(by(s)), [s]:sum(by(s))})).filter(x=>x.n);
+  const sec = (h, hint, body) => `<div class="blk"><h2>${h}</h2>${hint?`<p class="hint">${hint}</p>`:''}${body}</div>`;
+  const tk = [
+    S_[0] && `<li><b>${esc(S_[0].name)}</b> leads the sales team with <b>${f1(S_[0].t)}M EGP</b> across ${nf(S_[0].n)} deals (shared deals counted 50/50).</li>`,
+    M_[0] && `<li>Top team by manager: <b>${esc(M_[0].name)}</b> with <b>${f1(M_[0].t)}M EGP</b> across ${nf(M_[0].n)} deals.</li>`,
+    brk[0] && `<li><b>${esc(brk[0].name)}</b> is the biggest sales source at <b>${f1(brk[0].t)}M EGP</b> (${dl(brk[0].n)})${brk[1]?`, followed by ${esc(brk[1].name)} (${f1(brk[1].t)}M)`:''}.</li>`,
+    conP.length && `<li>Contracted units sold at an average of <b>${avgDisc.toFixed(1)}%</b> below list price${prc[0]?`; the deepest discount on an active deal was <b>${prc[0].v.toFixed(1)}%</b> on unit ${esc(prc[0].d.unit)} ${esc(prc[0].d.building||'')}`:''}.</li>`,
+    `<li>Commission and incentive earned on contracted deals: <b>${(comm/1e6).toFixed(2)}M EGP</b> (sales, managers, directors and brokers).</li>`,
+    K.canc.length && `<li>${dl(K.canc.length)} cancelled, worth ${f1(sum(K.canc))}M EGP, ${K.canc.length==1?'is':'are'} excluded from all figures.</li>`
+  ].filter(Boolean).join('');
+  const ctd = act.filter(d => ctOn(d) && ctNext(d) < 4), late = ctd.filter(ctLate);
+  const blocks = [
+    `<div class="blk"><div class="title"><div class="eyebrow">Sales Performance Report</div><h1>Sales Report</h1><div class="sub">${rPeriod()}${R.project?' · '+esc(R.project):''} · generated ${rFmt(new Date().toISOString().slice(0,10))}</div></div>
+     <p class="lede">Active deals total <b>${f1(tot)}M EGP</b> across <b>${dl(act.length)}</b>, and <b>${pc(sum(con),tot)}%</b> of that value is contracted. The rest is still in the pipeline.</p>
+     <div class="kpis">${kpi('Active deal value',f1(tot),'M EGP',dl(act.length),1)}${kpi('Contracted',f1(sum(con)),'M EGP',`${dl(con.length)} · ${pc(sum(con),tot)}% of value`)}${kpi('Contract in progress',f1(sum(K.cip)),'M EGP',dl(K.cip.length))}
+     ${kpi('Reserved',f1(sum(K.res)),'M EGP',dl(K.res.length))}${kpi('Deposit & hold',f1(sum(K.dep)+sum(K.hold)),'M EGP',`${dl(K.dep.length)} deposit · ${dl(K.hold.length)} hold`)}${kpi('Avg. discount on contracted',avgDisc.toFixed(1),'%','below list price')}</div></div>`,
+    sec('Key takeaways','',`<ul class="tk">${tk}</ul>`),
+    sec('Value by deal status','Value in millions EGP · number of deals', bars(statusG, RST)),
+    sec('Sales team performance','Active deal value per salesperson in millions EGP, split by status · number of deals · a shared deal counts 50/50', leg(RST)+bars(S_, RST)),
+    sec('Team performance by manager','Active deal value per sales manager in millions EGP · number of deals · shared deals count 50/50', leg(RST)+bars(M_, RST)),
+    sec('Directors','Active deal value per director in millions EGP · number of deals', leg(RST)+bars(D_, RST)),
+    sec('Sales sources','Active deal value by source (broker or channel) in millions EGP · number of deals', bars(brk, ['all'])),
+    ctd.length ? sec('Contracts in progress','Deals whose contract is not delivered yet, by current step', `<table><thead><tr><th>Step</th><th class="n">Contracts</th><th class="n">Value (EGP)</th></tr></thead><tbody>${CWAIT.map(w=>{const a=ctd.filter(d=>ctLabel(d)===w);return `<tr><td>${w}</td><td class="n">${a.length}</td><td class="n">${Math.round(sum(a)).toLocaleString('en-US')}</td></tr>`;}).join('')}${late.length?`<tr><td style="color:#B3261E">Late (over ${LATE_DAYS} days in the same step)</td><td class="n" style="color:#B3261E">${late.length}</td><td class="n">${Math.round(sum(late)).toLocaleString('en-US')}</td></tr>`:''}</tbody></table>`) : ''
+  ].filter(Boolean);
+  const ord = s => { const i = [...RST,'Cancelled'].indexOf(s); return i<0?9:i; };
+  const tr = [...rows].sort((a,b)=>ord(a.status)-ord(b.status) || sp(b)-sp(a)).map(d => { const lp=num(d.list_price), s_=sp(d), bc = d.channel!=='Direct' ? s_*num(d.broker_com) : 0;
+    const sn = list(d.sales).map(n=>{const w=n.split(/\s+/);return w.length>2?w[0]+' '+w[w.length-1]:n;}).join(' / ');
+    return `<tr><td>${esc(d.unit)}${d.building?' · '+esc(d.building):''}</td><td><i class="dot" style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</td><td>${esc(sn)}${list(d.sales).length>1?' (50/50)':''}</td><td>${esc(d.broker||d.channel||'')}</td><td class="n">${lp?Math.round(lp).toLocaleString('en-US'):'—'}</td><td class="n">${s_?Math.round(s_).toLocaleString('en-US'):'—'}</td><td class="n">${lp&&s_?((1-s_/lp)*100).toFixed(1)+'%':'—'}</td><td class="n">${bc?Math.round(bc).toLocaleString('en-US'):'—'}</td><td>${rDate(d)?new Date(rDate(d)+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',timeZone:'UTC'}):'—'}</td></tr>`; });
+  const thead = `<thead><tr><th>Unit · Bldg</th><th>Status</th><th>Salesperson</th><th>Source</th><th class="n">List price</th><th class="n">Selling price</th><th class="n">Disc.</th><th class="n">Broker com.</th><th>Date</th></tr></thead>`;
+  const tfoot = `<tfoot><tr><td colspan="4">Total active (${dl(act.length)})</td><td class="n">${Math.round(act.reduce((t,d)=>t+num(d.list_price),0)).toLocaleString('en-US')}</td><td class="n">${Math.round(tot).toLocaleString('en-US')}</td><td></td><td class="n">${Math.round(act.reduce((t,d)=>t+(d.channel!=='Direct'?sp(d)*num(d.broker_com):0),0)).toLocaleString('en-US')}</td><td></td></tr></tfoot>`;
+  const notes = sec('Notes on the data','',`<ul class="notes"><li>Deals are included by reservation date (contract date when there is no reservation date)${R.project?`, for ${esc(R.project)} only`:''}. Totals exclude cancelled deals. Value = selling price in EGP.</li><li>Shared deals count 50/50 between the people on them; company totals count each deal once.</li><li>Commission follows the policy in the system and is earned only on contracted deals. Broker com. = selling price × the broker rate on the deal.</li><li>Client names and mobile numbers are left out of this report.</li></ul>`);
+  // paginate: measure blocks inside a page body, flow them, split the deals table by rows
+  const page = (body, n, N) => `<section class="pg">${RPT_IMG?`<img class="wm" src="${RPT_IMG.mark}"><img class="hd" src="${RPT_IMG.header}"><img class="ft" src="${RPT_IMG.footer}">`:'<div class="hdf"></div>'}<div class="body">${body}</div><div class="pgn">Sales Report · ${rPeriod()} · Page ${n} of ${N}</div></section>`;
+  host.innerHTML = page('<div id="rMeasure"></div>',1,1); const meas = $('#rMeasure'), H = meas.parentElement.clientHeight;
+  const hOf = html => { meas.innerHTML = html; return meas.scrollHeight; };
+  const pages = []; let cur = '';
+  const push = html => { if (cur && hOf(cur+html) > H) { pages.push(cur); cur = ''; } cur += html; };
+  blocks.forEach(push);
+  const head = `<h2>All deals</h2><p class="hint">Sorted by status, then selling price · amounts in EGP</p>`;
+  let chunk = [], first = true;
+  const tbl = (rs, foot) => `<div class="blk">${first?head:''}<table>${thead}<tbody>${rs.join('')}</tbody>${foot?tfoot:''}</table></div>`;
+  for (const r of tr) { if (hOf(cur + tbl([...chunk, r], false)) > H && chunk.length) { cur += tbl(chunk, false); pages.push(cur); cur = ''; chunk = []; first = false; } else if (!chunk.length && cur && hOf(cur + tbl([r], false)) > H) { pages.push(cur); cur = ''; } chunk.push(r); }
+  if (hOf(cur + tbl(chunk, true)) > H && chunk.length > 1) { const lastR = chunk.pop(); cur += tbl(chunk, false); pages.push(cur); cur = ''; first = false; chunk = [lastR]; }
+  cur += tbl(chunk, true); first = false;
+  push(notes); pages.push(cur);
+  host.innerHTML = pages.map((b,i) => page(b, i+1, pages.length)).join('');
 }
 
 /* ---------- contract tracking ---------- */
@@ -873,7 +1022,7 @@ const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()
 const bind = {
   clients(){ const q=$('#cQ'); q.oninput=()=>{S.cq=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#cQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newCli').onclick=()=>clientForm(); document.querySelectorAll('tr.cli').forEach(tr=>tr.onclick=()=>clientForm(S.clients.find(c=>c.id===tr.dataset.id))); },
-  dashboard(){ onF(); document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
+  dashboard(){ onF(); $('#rptBtn').onclick = reportOpen; document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
   deals(){ onF(); const q=$('#fQ'); q.oninput=()=>{S.f.q=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newDeal').onclick=()=>dealForm();
     document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
