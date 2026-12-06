@@ -717,7 +717,8 @@ function commissions(){
   const g = new Map(); for (const l of L) { const k=l.key; const x=g.get(k)||{role:l.role,name:l.name,n:0,base:0,com:0,inc:0,paid:0,lines:[]}; x.n+=l.share;x.base+=l.base;x.com+=l.com;x.inc+=l.inc;if(l.paid)x.paid+=l.com+l.inc;x.lines.push(l);g.set(k,x); }
   const order = {sales:0,manager:1,director:2,broker:3};
   const G = [...g.values()].sort((a,b)=>order[a.role]-order[b.role] || (b.com+b.inc)-(a.com+a.inc));
-  const T = G.reduce((t,x)=>({com:t.com+x.com,inc:t.inc+x.inc,paid:t.paid+x.paid}),{com:0,inc:0,paid:0});
+  const tot = A => A.reduce((t,x)=>({com:t.com+x.com,inc:t.inc+x.inc,paid:t.paid+x.paid}),{com:0,inc:0,paid:0});
+  const T = tot(G), GT = G.filter(x=>x.role!=='broker'), GB = G.filter(x=>x.role==='broker'), TT = tot(GT), TB = tot(GB);
   return `<div class="bar"><h2>Commission statement</h2>
     <select id="cMonth" aria-label="Accrual month">${opts(accrual,S.cm.month,'All months')}</select>
     <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
@@ -728,15 +729,21 @@ ${pfSelects()}
   ${zero?`<div class="note"><b>Commission rates for sales and managers are still 0%.</b> Fill them in on the <a href="#policy">Policy</a> tab and every figure here updates. Broker amounts already use the rates on each deal.</div>`:''}
   <p class="small mute" style="margin-top:-6px">Commission is earned when a deal is <b>Contracted</b>, in the month of its contract date. Shared deals split 50/50. Tick a line when it's paid.</p>
   <div class="kpis">
-    <div class="card kpi hero"><div class="l">Total due · ${esc(mLabel(S.cm.month))}</div><div class="v">${fm(T.com+T.inc)}<small>EGP</small></div><div class="s">${fm(T.com)} commission + ${fm(T.inc)} incentive</div></div>
+    <div class="card kpi hero"><div class="l">Total due · ${esc(mLabel(S.cm.month))}</div><div class="v">${fm(T.com+T.inc)}<small>EGP</small></div><div class="s">${fm(TT.com+TT.inc)} sales team + ${fm(TB.com+TB.inc)} brokers</div></div>
     <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div></div>
     <div class="card kpi"><div class="l">Outstanding</div><div class="v">${fm(T.com+T.inc-T.paid)}<small>EGP</small></div></div>
   </div>
-  <div class="card scroll" style="padding:0">${G.length?`<div class="phead"><span>Person</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span>Commission</span><span class="hide-s">Incentive</span><span>Total</span><span class="hide-s">Outstanding</span></div>
-  ${G.map(x=>`<details class="person"><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span>${fm(x.com)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.com+x.inc)}</b></span><span class="hide-s" style="color:${x.com+x.inc-x.paid>0.5?'var(--bad)':'var(--ok)'}">${fm(x.com+x.inc-x.paid)}</span></summary>
+  ${(!S.cm.role || S.cm.role!=='broker') ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, TT, 'No team commission in this period.') : ''}
+  ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Commission and incentive owed to brokers', GB, TB, 'No broker commission in this period.') : ''}`;
+}
+function cmSection(title, sub, A, T, emptyMsg){
+  return `<div class="bar" style="margin:22px 0 10px;justify-content:space-between;border-left:3px solid var(--amber,#E3A22C);padding-left:10px"><div><h3 style="margin:0">${title}</h3><span class="small mute">${sub}</span></div>
+    <div class="small" style="text-align:right">Due <b>${fm(T.com+T.inc)}</b> EGP <span class="mute">(${fm(T.com)} commission + ${fm(T.inc)} incentive)</span><br>Paid ${fm(T.paid)} · <span style="color:${T.com+T.inc-T.paid>0.5?'var(--bad)':'inherit'}">Outstanding ${fm(T.com+T.inc-T.paid)}</span></div></div>
+  <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${A.length&&A[0].role==='broker'?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span>Commission</span><span class="hide-s">Incentive</span><span>Total</span><span class="hide-s">Outstanding</span></div>
+  ${A.map(x=>`<details class="person"><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span>${fm(x.com)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.com+x.inc)}</b></span><span class="hide-s" style="color:${x.com+x.inc-x.paid>0.5?'var(--bad)':'var(--ok)'}">${fm(x.com+x.inc-x.paid)}</span></summary>
     <div class="lines scroll"><table><thead><tr><th>Paid</th><th>Building · Unit</th><th>Type</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th><th class="r">Incentive</th><th class="r">Total</th></tr></thead><tbody>
     ${x.lines.map(l=>`<tr><td><input type="checkbox" class="chk paidchk" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" ${l.paid?'checked':''} aria-label="Paid"> <span class="small mute">${l.paid?fd(l.paid):''}</span></td><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td><td>${TYPE[saleType(l.deal)]}</td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td><td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.com+l.inc)}</b></td></tr>`).join('')}
-    </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:'<div class="empty">No contracted deals in this period.</div>'}</div>`;
+    </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:`<div class="empty">${emptyMsg}</div>`}</div>`;
 }
 
 /* ---------- reservation form ---------- */
