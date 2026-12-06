@@ -18,7 +18,7 @@ service cloud.firestore {
       allow read: if allowed();
       allow create: if can('deals_edit') || can('backup');
       allow update: if can('deals_edit') || can('backup')
-        || (can('commissions_pay') && only(['paid']))
+        || (can('commissions_pay') && only(['paid', 'payouts']))
         || (can('clients_edit') && only(['client', 'client_id']))
         || (can('contract_stage') && only(['contract']));
       allow delete: if can('deals_delete') || can('backup');
