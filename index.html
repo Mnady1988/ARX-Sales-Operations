@@ -87,6 +87,43 @@ details.person[open] summary{background:var(--soft)}
 .lines{padding:4px 8px 12px 24px}
 @media(max-width:700px){details.person summary,.phead{grid-template-columns:1fr 1fr 1fr}.hide-s{display:none}nav a{padding:12px 9px}.top .ttl{display:none}}
 
+
+/* reports tab */
+.rpg{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.rpg{grid-template-columns:1fr}}
+.rside{padding:12px;display:grid;gap:4px}
+.rsh{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:6px 2px 4px}
+.rli{display:flex;align-items:center;gap:4px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 9px;cursor:pointer;font:inherit;color:inherit}
+.rli>button.rpLoad{flex:1;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:0}
+.rli span{display:block}
+#rpSales{flex-direction:column;align-items:flex-start;gap:2px}
+.rli:hover,.rli.on{background:var(--soft);border-color:var(--line)}
+.rbuild{display:grid;gap:6px}
+.rrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.rrow label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);min-width:140px}
+.rrow label.rck,.rsts label.rck{flex-direction:row;align-items:center;gap:6px;min-width:0;color:inherit;font-size:13px}
+.rsts{align-items:center;gap:6px 14px}
+.rcols{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rcol{display:inline-flex;align-items:center;gap:2px;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 4px;font-size:12.5px}
+.rcol button{background:none;border:0;cursor:pointer;color:var(--mute);font-size:14px;padding:0 4px;line-height:1}
+.rcol button:disabled{opacity:.25;cursor:default}
+.rcol .rpRm{color:var(--bad);font-size:11px}
+.ract{display:flex;gap:8px;flex-wrap:wrap}
+table.rpt{font-size:12.5px}
+table.rpt td,table.rpt th{white-space:nowrap}
+tr.rgh td{background:var(--soft);font-size:12.5px;padding-top:10px}
+tr.rgs td{font-weight:600;border-bottom:2px solid var(--line)}
+#rPages .pg.land{width:297mm;height:210mm}
+#rPages .lhd{position:absolute;top:0;left:0;right:0;height:16mm;background:#0F5B8E;border-bottom:1.5mm solid #E3A22C;display:flex;align-items:center;justify-content:space-between;padding:0 12mm;color:#fff;font-family:Poppins;font-size:10pt;font-weight:600}
+#rPages .lhd img{height:9mm}
+#rPages .lft{position:absolute;bottom:6mm;left:12mm;right:12mm;font-size:7pt;color:#6B7480;border-top:.6px solid #D9DEE4;padding-top:2mm}
+#rPages .pg .lhd~.body{top:24mm;left:12mm;right:12mm;bottom:16mm}
+#rPages table.ctab{font-size:7pt}
+#rPages table.ctab td{white-space:normal;max-width:60mm}
+#rPages table.ctab td.n,#rPages table.ctab th{white-space:nowrap}
+#rPages tr.rgh td{background:#EAF1F7;font-size:7.5pt;padding-top:1.6mm}
+#rPages tr.rgs td{font-weight:700;background:#fff}
+#rPages tr.rgt td{font-weight:700;color:#0F5B8E;border-top:1.5px solid #E3A22C;background:#fff}
 /* sales report */
 #rptWrap{position:fixed;inset:0;z-index:60;background:#e9edf2;overflow:auto;padding:0 0 30px}
 body.rpt-open{overflow:hidden}
@@ -164,7 +201,7 @@ body.rpt-open{overflow:hidden}
   <img id="logo" alt="ARX Development">
   <span class="ttl">Sales Operations</span>
   <nav id="nav">
-    <a href="#dashboard">Dashboard</a><a href="#deals">Deals</a><a href="#clients">Clients</a><a href="#commissions">Commissions</a><a href="#team">Team &amp; brokers</a><a href="#policy">Policy</a><a href="#users" style="display:none">Users</a>
+    <a href="#dashboard">Dashboard</a><a href="#deals">Deals</a><a href="#clients">Clients</a><a href="#commissions">Commissions</a><a href="#team">Team &amp; brokers</a><a href="#reports">Reports</a><a href="#policy">Policy</a><a href="#users" style="display:none">Users</a>
   </nav>
 </header>
 <main id="main"><div class="empty">Loading your data…</div></main>
@@ -188,7 +225,7 @@ const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{dea
 
 /* ---------- users & permissions ---------- */
 const PERMS = [
-  ['Dashboard', [['dashboard','See the dashboard'],['reports','Generate sales report (PDF)']]],
+  ['Dashboard', [['dashboard','See the dashboard'],['reports','Reports: build, save & export (PDF / Excel)']]],
   ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages']]],
   ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients']]],
   ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
@@ -207,7 +244,7 @@ const PRESETS = {
 const presetPerms = k => Object.fromEntries(PKEYS.map(p => [p, PRESETS[k][1].includes(p)]));
 const isOwner = () => !S.me || S.me.role === 'owner';
 const can = k => isOwner() || !!(S.me.perms || {})[k];
-const TABS = {dashboard:()=>can('dashboard'), deals:()=>can('deals_view'), clients:()=>can('clients_view'), commissions:()=>can('commissions_view'), team:()=>can('team_view'), policy:()=>can('policy')||can('backup'), users:()=>!!(S.me && S.me.role==='owner' && S.U && S.U.invite)};
+const TABS = {dashboard:()=>can('dashboard'), deals:()=>can('deals_view'), clients:()=>can('clients_view'), commissions:()=>can('commissions_view'), team:()=>can('team_view'), reports:()=>can('reports'), policy:()=>can('policy')||can('backup'), users:()=>!!(S.me && S.me.role==='owner' && S.U && S.U.invite)};
 function gate(){
   const hide = (sel, ok) => { if (!ok) document.querySelectorAll(sel).forEach(e => e.style.display = 'none'); };
   const lock = (sel, ok, keep=[]) => { const f = $(sel); if (!f || ok) return; f.querySelectorAll('input,select,textarea').forEach(i => i.disabled = true);
@@ -332,7 +369,7 @@ async function start(){
     S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
     if (key==='deals') clearTimeout(timer); render();
   }, e => { S.loaded[key]=true; S[key]=[]; S.on[key]=false; if (e.code!=='permission-denied') toast('Could not load '+key+': '+e.code); render(); });
-  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users()};
+  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports')};
     for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
   S.on = {}; subs();
   db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
@@ -345,7 +382,7 @@ async function save(path, data){
 async function del(path){ try { await S.db.doc(path).delete(); return true; } catch(e){ toast('Delete failed: '+e.code); return false; } }
 
 /* ---------- routing ---------- */
-const VIEWS = {dashboard, deals, clients, commissions, team, policyView, users:usersView};
+const VIEWS = {dashboard, deals, clients, commissions, team, policyView, users:usersView, reports:reportsView};
 function route(){ const h=(location.hash||'#dashboard').slice(1); if (TABS[h] && TABS[h]()) return h; return Object.keys(TABS).find(t => TABS[t]()) || ''; }
 function render(){
   const r = route();
@@ -520,6 +557,237 @@ function reportBuild(){
   if (hOf(cur + tbl(chunk, true)) > H && chunk.length > 1) { const lastR = chunk.pop(); cur += tbl(chunk, false); pages.push(cur); cur = ''; first = false; chunk = [lastR]; }
   cur += tbl(chunk, true); first = false;
   push(notes); pages.push(cur);
+  host.innerHTML = pages.map((b,i) => page(b, i+1, pages.length)).join('');
+}
+
+/* ---------- custom reports ---------- */
+const C = (k, l, t, g, need) => ({k, l, t, g, need});
+const RV = v => v===undefined || v===null ? '' : v;
+const nameOf = d => clientOf(d)?.name || d.client || '';
+const dateOf = (d, f) => f==='contract' ? (d.contract_date||'') : rDate(d);
+const cliDeals = c => S.deals.filter(d => d.client_id===c.id || list(d.partner_ids).includes(c.id) || (!d.client_id && d.client && d.client===c.name));
+const ctStep = (d, k) => (((d.contract||{}).steps||{})[k]||{});
+const RSRC = {
+  deals: {label:'Deals', perm:'deals_view', deal:true,
+    rows:(cfg, ok) => S.deals.filter(ok),
+    cols:[C('reservation_date','Reservation date','date',d=>d.reservation_date), C('contract_date','Contract date','date',d=>d.contract_date), C('month','Month','text',d=>resMonth(d)?mLabel(resMonth(d)):''),
+      C('project','Project','text',d=>d.project), C('building','Building','text',d=>d.building), C('unit','Unit','text',d=>d.unit), C('floor','Floor','text',d=>d.floor), C('bua','BUA (m²)','num',d=>num(d.bua)||''),
+      C('status','Status','text',d=>d.status), C('stage','Contract stage','text',d=>ctLabel(d)),
+      C('client','Client','text',nameOf,'client'), C('partners','Partners','text',d=>list(d.partners).join(' / '),'client'), C('mobile','Mobile','text',d=>clientOf(d)?.mobile||d.mobile,'client'),
+      C('list_price','List price','money',d=>num(d.list_price)||''), C('selling_price','Selling price','money',d=>num(d.selling_price)||''),
+      C('discount','Discount','pct',d=>num(d.list_price)&&num(d.selling_price)?1-num(d.selling_price)/num(d.list_price):''),
+      C('paid_amount','Paid amount','text',d=>d.paid_amount), C('paid_pct','Paid % of price','pct',d=>{const a=parseAmt(d.paid_amount),s=num(d.selling_price);return a!==null&&s?a/s:'';}),
+      C('down_payment','Down payment','text',d=>d.down_payment), C('installments','Installments','text',d=>d.installments), C('installment_value','Installment value','money',d=>num(d.installment_value)||''),
+      C('channel','Channel','text',d=>d.channel), C('broker','Broker / source','text',d=>d.broker), C('broker_com','Broker com. %','pct',d=>num(d.broker_com)||''), C('broker_inc','Broker inc. %','pct',d=>num(d.broker_inc)||''),
+      C('sales','Salesperson','text',d=>list(d.sales).join(' / ')), C('managers','Manager','text',d=>list(d.managers).join(' / ')), C('directors','Director','text',d=>list(d.directors).join(' / ')),
+      C('shared','Shared','text',d=>list(d.sales).length>1?'50/50':''), C('note','Note','text',d=>d.note)],
+    def:['reservation_date','project','building','unit','status','client','selling_price','discount','sales','broker']},
+  commissions: {label:'Commissions', perm:'commissions_view', deal:true,
+    rows:(cfg, ok) => allLines().filter(l => ok(l.deal) && (!cfg.role || l.role===cfg.role) && (!cfg.el || (cfg.el==='ok'?l.ok : cfg.el==='no'?!l.ok : cfg.el==='payable'?(l.ok&&l.out>0.5) : l.out>0.5))),
+    cols:[C('month','Accrual month','text',l=>l.month?mLabel(l.month):''), C('role','Role','text',l=>ROLES[l.role]), C('name','Name','text',l=>l.name),
+      C('project','Project','text',l=>l.deal.project), C('building','Building','text',l=>l.deal.building), C('unit','Unit','text',l=>l.deal.unit), C('status','Deal status','text',l=>l.deal.status),
+      C('type','Sale type','text',l=>TYPE[saleType(l.deal)]), C('contract_date','Contract date','date',l=>l.deal.contract_date), C('share','Share','pct',l=>l.share),
+      C('base','Base','money',l=>l.base), C('com','Commission','money',l=>l.com), C('tax','Tax deducted','money',l=>l.tax), C('inc','Incentive','money',l=>l.inc), C('due','Net due','money',l=>l.due),
+      C('eligible','Eligible','text',l=>l.ok?'Yes':'Not yet'), C('why','Why not yet','text',l=>l.why.join('; ')), C('paid','Paid','money',l=>l.pdAmt), C('out','Outstanding','money',l=>l.out),
+      C('last_paid','Last payment','date',l=>l.pays.length?l.pays[l.pays.length-1].at:'')],
+    def:['month','role','name','building','unit','status','due','eligible','paid','out']},
+  people: {label:'Achievement by person', perm:'deals_view', deal:true,
+    rows:(cfg, ok) => { const role = cfg.prole||'sales', key = {sales:'sales',manager:'managers',director:'directors'}[role], up = {sales:'manager',manager:'director'}[role];
+      const m = new Map(), D = S.deals.filter(ok), L = allLines().filter(l => l.role===role && ok(l.deal));
+      for (const d of D) { const P = list(d[key]); const w = 1/Math.max(1,P.length); for (const n of P) { const g = m.get(n) || {name:n, role, up: up?((S.people.find(x=>x.name===n)||{})[up]||''):'', v:{}, c:{}, due:0, okDue:0, paid:0, out:0};
+        g.v[d.status]=(g.v[d.status]||0)+num(d.selling_price)*w; g.c[d.status]=(g.c[d.status]||0)+w; m.set(n,g); } }
+      for (const l of L) { const g = m.get(l.name); if (g) { g.due+=l.due; g.paid+=l.pdAmt; if (l.ok) { g.okDue+=l.due; g.out+=l.out; } } }
+      return [...m.values()].map(g => (g.act = RST.reduce((t,s)=>t+(g.v[s]||0),0), g.n = RST.reduce((t,s)=>t+(g.c[s]||0),0), g)); },
+    cols:[C('name','Name','text',g=>g.name), C('role','Role','text',g=>ROLES[g.role]), C('up','Reports to','text',g=>g.up), C('n','Active deals','num',g=>g.n), C('act','Active value','money',g=>g.act),
+      ...RST.map(s => C('v_'+s, s, 'money', g=>g.v[s]||'')), ...RST.map(s => C('c_'+s, s+' (deals)', 'num', g=>g.c[s]||'')),
+      C('v_Cancelled','Cancelled','money',g=>g.v.Cancelled||''), C('c_Cancelled','Cancelled (deals)','num',g=>g.c.Cancelled||''),
+      C('due','Commission (all)','money',g=>g.due), C('okDue','Commission eligible','money',g=>g.okDue), C('paid','Commission paid','money',g=>g.paid), C('out','Outstanding (eligible)','money',g=>g.out)],
+    def:['name','up','n','act','v_Contracted','v_Contract in Progress','v_Reserved','v_Deposit','v_Hold','v_Cancelled']},
+  contracts: {label:'Contracts', perm:'deals_view', deal:true,
+    rows:(cfg, ok) => S.deals.filter(d => ctOn(d) && ok(d) && (!cfg.late || ctLate(d))),
+    cols:[C('project','Project','text',d=>d.project), C('building','Building','text',d=>d.building), C('unit','Unit','text',d=>d.unit), C('status','Status','text',d=>d.status), C('client','Client','text',nameOf,'client'),
+      C('stage','Current step','text',d=>ctLabel(d)), C('days','Days in step','num',d=>ctNext(d)<4?ctSince(d):''), C('late','Late','text',d=>ctLate(d)?'Late':''),
+      C('printed','Printed','date',d=>ctStep(d,'printed').at), C('client_signed','Client signed','date',d=>ctStep(d,'client').at), C('company_signed','Company signed','date',d=>ctStep(d,'company').at),
+      C('delivered','Delivered / shipped','date',d=>ctStep(d,'delivered').at), C('method','Delivery','text',d=>ctStep(d,'delivered').method), C('courier','Courier','text',d=>ctStep(d,'delivered').courier), C('tracking','Tracking no.','text',d=>ctStep(d,'delivered').tracking),
+      C('contract_date','Contract date','date',d=>d.contract_date), C('selling_price','Selling price','money',d=>num(d.selling_price)||''), C('sales','Salesperson','text',d=>list(d.sales).join(' / '))],
+    def:['project','building','unit','client','stage','days','late','printed','client_signed','company_signed','delivered']},
+  clients: {label:'Clients', perm:'clients_view', deal:false,
+    rows:(cfg, ok) => { const q = (cfg.q||'').trim().toLowerCase(), byDeal = cfg.from||cfg.to||cfg.project||cfg.statuses.length||cfg.sales||cfg.manager||cfg.director||cfg.broker;
+      return S.clients.filter(c => (!q || [c.name,c.mobile,c.mobile2,c.national_id,c.email].join(' ').toLowerCase().includes(q)) && (!byDeal || cliDeals(c).some(ok))); },
+    cols:[C('name','Name','text',c=>c.name), C('mobile','Mobile','text',c=>c.mobile), C('mobile2','Mobile 2','text',c=>c.mobile2), C('national_id','National ID / passport','text',c=>c.national_id), C('nationality','Nationality','text',c=>c.nationality),
+      C('email','Email','text',c=>c.email), C('address','Address','text',c=>c.address), C('deals','Deals','num',c=>cliDeals(c).length), C('units','Units','text',c=>cliDeals(c).map(d=>(d.building?d.building+' ':'')+d.unit).join(', ')),
+      C('value','Total value','money',c=>cliDeals(c).filter(d=>d.status!=='Cancelled').reduce((t,d)=>t+num(d.selling_price),0)), C('docs','Documents','num',c=>list(c.docs).length), C('created','Added on','date',c=>(c.createdAt||'').slice(0,10))],
+    def:['name','mobile','nationality','deals','units','value','docs']}
+};
+const RP_PRESETS = [
+  ['Deals this month', () => ({src:'deals', from:todayISO().slice(0,8)+'01', to:todayISO()})],
+  ['Commission payable now', () => ({src:'commissions', el:'payable', group:'name'})],
+  ['Broker commission', () => ({src:'commissions', role:'broker', group:'name', cols:['month','name','building','unit','status','com','tax','inc','due','eligible','paid','out']})],
+  ['Achievement by salesperson', () => ({src:'people', prole:'sales'})],
+  ['Achievement by manager', () => ({src:'people', prole:'manager'})],
+  ['Late contracts', () => ({src:'contracts', late:true})],
+  ['Client list', () => ({src:'clients'})]
+];
+const rpBlank = src => ({src, title:'', dateField:'reservation', from:'', to:'', project:'', statuses:[], sales:'', manager:'', director:'', broker:'', role:'', el:'', prole:'sales', late:false, q:'', cols:[...RSRC[src].def], group:'', sort:'', dir:'desc'});
+const rpCols = src => RSRC[src].cols.filter(c => c.need!=='client' || can('clients_view'));
+const rpSrcs = () => Object.keys(RSRC).filter(k => can(RSRC[k].perm));
+function rpCfg(){ if (!S.rp) { const s = rpSrcs()[0] || 'deals'; S.rp = {id:'', name:'', cfg:rpBlank(s)}; } return S.rp.cfg; }
+function rpData(cfg){
+  const src = RSRC[cfg.src], ok = d => { const x = dateOf(d, cfg.dateField);
+    if ((cfg.from||cfg.to) && !x) return false; if (cfg.from && x < cfg.from) return false; if (cfg.to && x > cfg.to) return false;
+    if (cfg.project && d.project!==cfg.project) return false; if (cfg.statuses.length && !cfg.statuses.includes(d.status)) return false;
+    if (cfg.sales && !list(d.sales).includes(cfg.sales)) return false; if (cfg.manager && !list(d.managers).includes(cfg.manager)) return false;
+    if (cfg.director && !list(d.directors).includes(cfg.director)) return false; if (cfg.broker && (d.broker||d.channel||'')!==cfg.broker) return false; return true; };
+  const avail = rpCols(cfg.src), cols = cfg.cols.map(k => avail.find(c=>c.k===k)).filter(Boolean);
+  let rows = src.rows(cfg, ok).map(r => ({r, v: Object.fromEntries(avail.map(c => [c.k, RV(c.g(r))]))}));
+  const sc = cfg.sort && avail.find(c=>c.k===cfg.sort), dir = cfg.dir==='asc' ? 1 : -1;
+  const cmp = (a,b,c) => { const x=a.v[c.k], y=b.v[c.k]; if (x===y) return 0; if (x==='') return 1; if (y==='') return -1; return (['money','num','pct'].includes(c.t) ? (x-y) : String(x).localeCompare(String(y))); };
+  if (sc) rows.sort((a,b) => cmp(a,b,sc)*dir);
+  const gc = cfg.group && avail.find(c=>c.k===cfg.group);
+  let groups = null;
+  if (gc) { const m = new Map(); for (const x of rows) { const k = String(x.v[gc.k]||'(none)'); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+    groups = [...m.entries()].map(([k, rs]) => ({k, rs})); if (!sc) groups.sort((a,b)=>a.k.localeCompare(b.k)); }
+  const sumOf = rs => Object.fromEntries(cols.filter(c=>['money','num'].includes(c.t)).map(c => [c.k, rs.reduce((t,x)=>t+(+x.v[c.k]||0),0)]));
+  return {cols, rows, groups, gc, total: sumOf(rows), sumOf};
+}
+const rpFilterText = cfg => { const s = RSRC[cfg.src], p = [];
+  if (cfg.from || cfg.to) p.push(`${cfg.dateField==='contract'?'Contract':'Reservation'} date ${cfg.from?fd(cfg.from):'start'} – ${cfg.to?fd(cfg.to):'today'}`);
+  if (cfg.project) p.push(cfg.project); if (cfg.statuses.length) p.push(cfg.statuses.join(', '));
+  for (const k of ['sales','manager','director','broker']) if (cfg[k]) p.push(cfg[k]);
+  if (cfg.src==='commissions') { if (cfg.role) p.push(ROLES[cfg.role]+'s'); if (cfg.el) p.push({ok:'Eligible only',no:'Not eligible yet',out:'Not fully paid',payable:'Eligible and not fully paid'}[cfg.el]); }
+  if (cfg.src==='people') p.push(ROLES[cfg.prole||'sales']+'s'); if (cfg.src==='contracts' && cfg.late) p.push('Late only'); if (cfg.q) p.push(`"${cfg.q}"`);
+  return `${s.label}${p.length?' · '+p.join(' · '):''}`; };
+const rpCell = (c, v) => v==='' ? '' : c.t==='money' ? fm(v) : c.t==='pct' ? (v*100).toFixed(1)+'%' : c.t==='date' ? fd(v) : c.t==='num' ? (+v).toLocaleString('en-US',{maximumFractionDigits:1}) : esc(v);
+function rpTable(R, limit){
+  const num_ = c => ['money','num','pct'].includes(c.t) ? ' class="r"' : '';
+  const tr = x => `<tr>${R.cols.map(c=>`<td${num_(c)}>${rpCell(c, x.v[c.k])}</td>`).join('')}</tr>`;
+  const sumRow = (lab, s, cls) => `<tr class="${cls}">${R.cols.map((c,i)=>`<td${num_(c)}>${i===0?esc(lab):(c.k in s?rpCell(c,s[c.k]):'')}</td>`).join('')}</tr>`;
+  let body = '', n = 0;
+  if (R.groups) for (const g of R.groups) { if (n >= limit) break; body += `<tr class="rgh"><td colspan="${R.cols.length}">${esc(R.gc.l)}: <b>${esc(g.k)}</b> · ${plural(g.rs.length,'row')}</td></tr>` + g.rs.slice(0, Math.max(0,limit-n)).map(tr).join('') + sumRow('Subtotal', R.sumOf(g.rs), 'rgs'); n += g.rs.length; }
+  else body = R.rows.slice(0, limit).map(tr).join('');
+  return `<table class="rpt"><thead><tr>${R.cols.map(c=>`<th${num_(c)}>${esc(c.l)}</th>`).join('')}</tr></thead><tbody>${body}</tbody><tfoot>${sumRow(`Total · ${plural(R.rows.length,'row')}`, R.total, '')}</tfoot></table>`;
+}
+function reportsView(){
+  const cfg = rpCfg(), srcs = rpSrcs(), avail = rpCols(cfg.src), R = rpData(cfg), sh = S.rp;
+  const people = r => opts(peopleOf(r), cfg[r], {sales:'All salespeople',manager:'All managers',director:'All directors'}[r]);
+  const brokers = [...new Set(S.deals.map(d=>d.broker||d.channel).filter(Boolean))].sort();
+  const saved = (S.reports||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const deal = RSRC[cfg.src].deal || cfg.src==='clients';
+  return `<div class="bar"><h2>Reports</h2></div>
+  <div class="rpg">
+   <aside class="card rside">
+     <div class="rsh">Ready-made</div>
+     <button class="rli" id="rpSales"><b>Sales report</b><span class="small mute">Branded PDF summary with charts</span></button>
+     ${RP_PRESETS.filter(([,f])=>srcs.includes(f().src)).map(([n],i)=>`<button class="rli rpPre" data-i="${RP_PRESETS.findIndex(x=>x[0]===n)}">${esc(n)}</button>`).join('')}
+     <div class="rsh" style="margin-top:14px">Saved reports</div>
+     ${saved.length ? saved.map(r=>`<div class="rli ${sh.id===r.id?'on':''}"><button class="rpLoad" data-id="${esc(r.id)}">${esc(r.name)}<span class="small mute">${esc(RSRC[r.cfg?.src]?.label||'')}</span></button><button class="lnk rpDel" data-id="${esc(r.id)}" title="Delete" aria-label="Delete ${esc(r.name)}">✕</button></div>`).join('') : '<p class="small mute" style="margin:4px 2px">Build a report and press Save to keep it here.</p>'}
+   </aside>
+   <section style="min-width:0">
+    <div class="card rbuild">
+     <div class="rrow"><label>Report on<select id="rp_src">${srcs.map(k=>`<option value="${k}" ${cfg.src===k?'selected':''}>${RSRC[k].label}</option>`).join('')}</select></label>
+       <label style="flex:1;min-width:220px">Title<input id="rp_title" value="${esc(cfg.title)}" placeholder="${esc(RSRC[cfg.src].label+' report')}"></label></div>
+     <div class="rsh">Filters</div>
+     <div class="rrow">
+       ${deal?`<label>Date<select id="rp_df"><option value="reservation">Reservation date</option><option value="contract" ${cfg.dateField==='contract'?'selected':''}>Contract date</option></select></label>
+       <label>From<input type="date" id="rp_from" value="${esc(cfg.from)}"></label><label>To<input type="date" id="rp_to" value="${esc(cfg.to)}"></label>
+       <label>Project<select id="rp_proj">${opts(projects(),cfg.project,'All projects')}</select></label>
+       <label>Salesperson<select id="rp_sales">${people('sales')}</select></label><label>Manager<select id="rp_manager">${people('manager')}</select></label><label>Director<select id="rp_director">${people('director')}</select></label>
+       <label>Broker / source<select id="rp_broker">${opts(brokers,cfg.broker,'All sources')}</select></label>`:''}
+       ${cfg.src==='commissions'?`<label>Role<select id="rp_role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${cfg.role===k?'selected':''}>${v}s</option>`).join('')}</select></label>
+         <label>Eligibility<select id="rp_el">${[['','All'],['ok','Eligible only'],['no','Not eligible yet'],['payable','Eligible & not fully paid'],['out','Not fully paid']].map(([k,v])=>`<option value="${k}" ${cfg.el===k?'selected':''}>${v}</option>`).join('')}</select></label>`:''}
+       ${cfg.src==='people'?`<label>People<select id="rp_prole">${['sales','manager','director'].map(k=>`<option value="${k}" ${cfg.prole===k?'selected':''}>${ROLES[k]}s</option>`).join('')}</select></label>`:''}
+       ${cfg.src==='contracts'?`<label class="rck"><input type="checkbox" id="rp_late" ${cfg.late?'checked':''}> Late only</label>`:''}
+       ${cfg.src==='clients'?`<label>Search<input id="rp_q" value="${esc(cfg.q)}" placeholder="Name, mobile, ID…"></label>`:''}
+     </div>
+     ${deal?`<div class="rrow rsts"><span class="small mute">Deal status:</span>${STATUSES.map(s=>`<label class="rck"><input type="checkbox" class="rp_st" value="${esc(s)}" ${cfg.statuses.includes(s)?'checked':''}> ${esc(s)}</label>`).join('')}<span class="small mute">(none ticked = all)</span></div>`:''}
+     <div class="rsh">Columns <span class="small mute" style="font-weight:400;text-transform:none;letter-spacing:0">– use the arrows to reorder</span></div>
+     <div class="rcols">${R.cols.map((c,i)=>`<span class="rcol"><button class="rpMv" data-k="${esc(c.k)}" data-d="-1" ${i?'':'disabled'} aria-label="Move left">‹</button>${esc(c.l)}<button class="rpMv" data-k="${esc(c.k)}" data-d="1" ${i<R.cols.length-1?'':'disabled'} aria-label="Move right">›</button><button class="rpRm" data-k="${esc(c.k)}" aria-label="Remove ${esc(c.l)}">✕</button></span>`).join('')}
+       <select id="rp_add" aria-label="Add a column"><option value="">+ Add column…</option>${avail.filter(c=>!cfg.cols.includes(c.k)).map(c=>`<option value="${esc(c.k)}">${esc(c.l)}</option>`).join('')}</select></div>
+     <div class="rrow" style="margin-top:10px">
+       <label>Group by<select id="rp_group"><option value="">No grouping</option>${avail.filter(c=>c.t==='text'||c.t==='date').map(c=>`<option value="${esc(c.k)}" ${cfg.group===c.k?'selected':''}>${esc(c.l)}</option>`).join('')}</select></label>
+       <label>Sort by<select id="rp_sort"><option value="">Default order</option>${avail.map(c=>`<option value="${esc(c.k)}" ${cfg.sort===c.k?'selected':''}>${esc(c.l)}</option>`).join('')}</select></label>
+       <label>Order<select id="rp_dir"><option value="desc">High → low / Z → A</option><option value="asc" ${cfg.dir==='asc'?'selected':''}>Low → high / A → Z</option></select></label>
+       <span style="flex:1"></span>
+       <div class="ract"><button class="btn" id="rp_new">New</button><button class="btn" id="rp_save">${sh.id?'Save':'Save report'}</button>${sh.id?'<button class="btn" id="rp_saveas">Save as new</button>':''}<button class="btn" id="rp_xlsx">Export Excel</button><button class="btn amb" id="rp_pdf">Export PDF</button></div>
+     </div>
+    </div>
+    <div class="card" style="padding:0;margin-top:14px"><div class="bar" style="padding:12px 14px 0;margin:0"><div><b>${esc(cfg.title||RSRC[cfg.src].label+' report')}</b><div class="small mute">${esc(rpFilterText(cfg))}</div></div><span class="small mute">${plural(R.rows.length,'row')}${R.rows.length>500?' · showing the first 500 here, exports include all':''}</span></div>
+     <div class="scroll" style="padding:10px 14px 14px">${R.cols.length ? (R.rows.length ? rpTable(R, 500) : '<div class="empty">No rows match these filters.</div>') : '<div class="empty">Add at least one column.</div>'}</div></div>
+   </section></div>`;
+}
+function bindReports(){
+  const cfg = rpCfg(), set = (k, v) => { cfg[k] = v; render(); };
+  $('#rpSales').onclick = reportOpen;
+  $('#rp_src').onchange = e => { S.rp = {id:'', name:'', cfg:rpBlank(e.target.value)}; render(); };
+  $('#rp_title').onchange = e => { cfg.title = e.target.value.trim(); render(); };
+  for (const [id, k] of [['rp_df','dateField'],['rp_from','from'],['rp_to','to'],['rp_proj','project'],['rp_sales','sales'],['rp_manager','manager'],['rp_director','director'],['rp_broker','broker'],['rp_role','role'],['rp_el','el'],['rp_prole','prole'],['rp_q','q'],['rp_group','group'],['rp_sort','sort'],['rp_dir','dir']])
+    { const e = $('#'+id); if (e) e.onchange = () => set(k, e.value); }
+  const late = $('#rp_late'); if (late) late.onchange = () => set('late', late.checked);
+  document.querySelectorAll('.rp_st').forEach(c => c.onchange = () => set('statuses', [...document.querySelectorAll('.rp_st:checked')].map(x=>x.value)));
+  $('#rp_add').onchange = e => { if (e.target.value) set('cols', [...cfg.cols, e.target.value]); };
+  document.querySelectorAll('.rpRm').forEach(b => b.onclick = () => set('cols', cfg.cols.filter(k=>k!==b.dataset.k)));
+  document.querySelectorAll('.rpMv').forEach(b => b.onclick = () => { const a = [...cfg.cols], i = a.indexOf(b.dataset.k), j = i + +b.dataset.d; [a[i], a[j]] = [a[j], a[i]]; set('cols', a); });
+  document.querySelectorAll('.rpPre').forEach(b => b.onclick = () => { const p = RP_PRESETS[+b.dataset.i]; const x = p[1](); S.rp = {id:'', name:'', cfg:{...rpBlank(x.src), ...x, title:p[0]}}; render(); });
+  document.querySelectorAll('.rpLoad').forEach(b => b.onclick = () => { const r = (S.reports||[]).find(x=>x.id===b.dataset.id); if (!r || !RSRC[r.cfg?.src] || !can(RSRC[r.cfg.src].perm)) return toast('You can\'t open this report');
+    S.rp = {id:r.id, name:r.name, cfg:{...rpBlank(r.cfg.src), ...JSON.parse(JSON.stringify(r.cfg))}}; render(); });
+  document.querySelectorAll('.rpDel').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Delete?'; return; }
+    if (await del('reports/'+b.dataset.id)) { if (S.rp.id===b.dataset.id) S.rp.id = ''; toast('Report deleted'); } });
+  const saveAs = async asNew => { const name = (cfg.title || prompt('Name this report', RSRC[cfg.src].label+' report') || '').trim(); if (!name) return;
+    cfg.title = name; const id = (!asNew && S.rp.id) || ('R'+Date.now().toString(36));
+    if (await save('reports/'+id, {name, cfg:JSON.parse(JSON.stringify(cfg)), by:meName(), updatedAt:new Date().toISOString()})) { S.rp.id = id; S.rp.name = name; toast('Report saved'); render(); } };
+  $('#rp_save').onclick = () => saveAs(false); const sa = $('#rp_saveas'); if (sa) sa.onclick = () => saveAs(true);
+  $('#rp_new').onclick = () => { S.rp = {id:'', name:'', cfg:rpBlank(cfg.src)}; render(); };
+  $('#rp_xlsx').onclick = () => rpExcel(cfg); $('#rp_pdf').onclick = () => rpPdf(cfg);
+}
+const rpFile = cfg => `ARX ${cfg.title||RSRC[cfg.src].label+' report'} ${todayISO()}`.replace(/[\\/:*?"<>|]/g,'-');
+async function rpExcel(cfg){
+  const R = rpData(cfg); if (!R.cols.length) return toast('Add at least one column');
+  try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); } catch(e){ return toast('Could not load the Excel tool – check your connection'); }
+  const val = (c, v) => v==='' ? '' : c.t==='date' ? fd(v) : c.t==='money'||c.t==='num'||c.t==='pct' ? +v : String(v);
+  const aoa = [[cfg.title || RSRC[cfg.src].label+' report'], [rpFilterText(cfg)], ['ARX Development · generated '+fd(todayISO())], [], R.cols.map(c=>c.l)];
+  const fmtRows = [], push = (row, kind) => { aoa.push(row); fmtRows.push([aoa.length-1, kind]); };
+  const sumRow = (lab, s) => R.cols.map((c,i) => i===0 ? lab : (c.k in s ? s[c.k] : ''));
+  if (R.groups) for (const g of R.groups) { push([`${R.gc.l}: ${g.k}`], 'g'); g.rs.forEach(x => push(R.cols.map(c=>val(c,x.v[c.k])), 'r')); push(sumRow('Subtotal', R.sumOf(g.rs)), 's'); }
+  else R.rows.forEach(x => push(R.cols.map(c=>val(c,x.v[c.k])), 'r'));
+  push(sumRow(`Total (${R.rows.length} rows)`, R.total), 's');
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (const [r, kind] of fmtRows) if (kind!=='g') R.cols.forEach((c, i) => { const a = XLSX.utils.encode_cell({r, c:i}), cell = ws[a]; if (cell && cell.t==='n') cell.z = c.t==='pct' ? '0.0%' : c.t==='money' ? '#,##0' : '#,##0.#'; });
+  ws['!cols'] = R.cols.map(c => ({wch: Math.min(40, Math.max(c.l.length+2, ...R.rows.slice(0,300).map(x => String(rpCell(c, x.v[c.k])).length+2)))}));
+  ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:4,c:0}, e:{r:4,c:R.cols.length-1}})};
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, (RSRC[cfg.src].label).slice(0,31));
+  const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  try { await S.dl.save({filename: rpFile(cfg)+'.xlsx', data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}); toast('Excel file downloaded'); } catch(e){ toast('Download cancelled'); }
+}
+function rpPdf(cfg){
+  const R = rpData(cfg); if (!R.cols.length) return toast('Add at least one column');
+  const land = R.cols.length > 7;
+  let w = $('#rptWrap'); if (!w) { w = document.createElement('div'); w.id = 'rptWrap'; document.body.appendChild(w); }
+  w.innerHTML = `<div class="rtool"><b style="font-family:Poppins;color:#0F5B8E">${esc(cfg.title||RSRC[cfg.src].label+' report')}</b><span class="small mute">${land?'Landscape':'Portrait'} A4 · ${plural(R.rows.length,'row')}</span><span style="flex:1"></span><button class="btn pri" id="r_pdf">Download PDF</button><button class="btn" id="r_close">Close</button></div>
+    <div class="rhelp small">In the print window choose <b>Save as PDF</b> as the destination.</div><div id="rPages"></div>`;
+  document.body.classList.add('rpt-open');
+  let ps = $('#rpPageSize'); if (!ps) { ps = document.createElement('style'); ps.id = 'rpPageSize'; document.head.appendChild(ps); }
+  ps.textContent = `@media print{@page{size:A4 ${land?'landscape':'portrait'};margin:0}}`;
+  $('#r_close').onclick = () => { w.remove(); ps.textContent = ''; document.body.classList.remove('rpt-open'); };
+  $('#r_pdf').onclick = () => { const t = document.title; document.title = rpFile(cfg); window.print(); document.title = t; };
+  const host = $('#rPages'), title = esc(cfg.title||RSRC[cfg.src].label+' report');
+  const page = (body, n, N) => land || !RPT_IMG
+    ? `<section class="pg${land?' land':''}"><div class="lhd"><img src="${LOGO}" alt="ARX Development"><span>${title}</span></div><div class="body">${body}</div><div class="lft">ARX Development · ${esc(rpFilterText(cfg))} · Page ${n} of ${N}</div></section>`
+    : `<section class="pg"><img class="wm" src="${RPT_IMG.mark}"><img class="hd" src="${RPT_IMG.header}"><img class="ft" src="${RPT_IMG.footer}"><div class="body">${body}</div><div class="pgn">${title} · Page ${n} of ${N}</div></section>`;
+  const head = `<div class="blk"><div class="eyebrow">ARX Development · Report</div><h1 style="font-size:20pt">${title}</h1><div class="sub">${esc(rpFilterText(cfg))} · generated ${fd(todayISO())} · ${plural(R.rows.length,'row')}</div></div>`;
+  host.innerHTML = page('<div id="rMeasure"></div>', 1, 1); const meas = $('#rMeasure'), H = meas.parentElement.clientHeight;
+  const hOf = html => { meas.innerHTML = html; return meas.scrollHeight; };
+  const num_ = c => ['money','num','pct'].includes(c.t) ? ' class="n"' : '';
+  const thead = `<thead><tr>${R.cols.map(c=>`<th${num_(c)}>${esc(c.l)}</th>`).join('')}</tr></thead>`;
+  const tr = x => `<tr>${R.cols.map(c=>`<td${num_(c)}>${rpCell(c, x.v[c.k])}</td>`).join('')}</tr>`;
+  const sumRow = (lab, s, cls) => `<tr class="${cls}">${R.cols.map((c,i)=>`<td${num_(c)}>${i===0?esc(lab):(c.k in s?rpCell(c,s[c.k]):'')}</td>`).join('')}</tr>`;
+  const items = [];
+  if (R.groups) for (const g of R.groups) { items.push(`<tr class="rgh"><td colspan="${R.cols.length}">${esc(R.gc.l)}: <b>${esc(g.k)}</b> · ${plural(g.rs.length,'row')}</td></tr>`); g.rs.forEach(x=>items.push(tr(x))); items.push(sumRow('Subtotal', R.sumOf(g.rs), 'rgs')); }
+  else R.rows.forEach(x => items.push(tr(x)));
+  items.push(sumRow(`Total · ${plural(R.rows.length,'row')}`, R.total, 'rgt'));
+  const tbl = rs => `<table class="ctab">${thead}<tbody>${rs.join('')}</tbody></table>`;
+  const pages = []; let pre = head, chunk = [];
+  for (const it of items) { if (chunk.length && hOf(pre + tbl([...chunk, it])) > H) { pages.push(pre + tbl(chunk)); pre = ''; chunk = []; } chunk.push(it); }
+  pages.push(pre + tbl(chunk));
   host.innerHTML = pages.map((b,i) => page(b, i+1, pages.length)).join('');
 }
 
@@ -1132,6 +1400,7 @@ const bind = {
     document.querySelectorAll('.editP').forEach(b=>b.onclick=()=>personForm(S.people.find(p=>p.id===b.dataset.id)));
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
   users: bindUsers,
+  reports: bindReports,
   policy(){ bindBackup(); $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
     sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')}};
     if(await save('settings/policy',x)) toast('Policy saved – commissions recalculated'); }; }
