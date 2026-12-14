@@ -221,7 +221,7 @@ const SCOL = {'Contracted':'#0F5B8E','Contract in Progress':'#4C9BD1','Reserved'
 const PIPE = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
 const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker'};
 const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
-  f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:''}, cmOpen:new Set()};
+  f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:'',status:''}, cmOpen:new Set()};
 
 /* ---------- users & permissions ---------- */
 const PERMS = [
@@ -1012,16 +1012,17 @@ const cmTot = A => A.reduce((t,x)=>({due:t.due+x.due, okDue:t.okDue+x.okDue, pai
 function commissions(){
   const P = S.policy, zero = !P || (!num(P.sales?.indirect)&&!num(P.sales?.direct)&&!num(P.sales?.personal)&&!num(P.manager?.com));
   const accrual = [...new Set(allLines().map(l=>l.month).filter(Boolean))].sort().reverse();
-  let L = cmLines(); if (S.cm.el==='ok') L = L.filter(l=>l.ok); else if (S.cm.el==='no') L = L.filter(l=>!l.ok); else if (S.cm.el==='out') L = L.filter(l=>l.out>0.5);
+  let L = cmLines(); if (S.cm.status) L = L.filter(l=>l.deal.status===S.cm.status); if (S.cm.el==='ok') L = L.filter(l=>l.ok); else if (S.cm.el==='no') L = L.filter(l=>!l.ok); else if (S.cm.el==='out') L = L.filter(l=>l.out>0.5);
   const order = {sales:0,manager:1,director:2,broker:3};
   const G = grp(L, true).sort((a,b)=>order[a.role]-order[b.role] || b.due-a.due);
   const T = cmTot(G), GT = G.filter(x=>x.role!=='broker'), GB = G.filter(x=>x.role==='broker');
   return `<div class="bar"><h2>Commission statement</h2>
     <select id="cMonth" aria-label="Accrual month">${opts(accrual,S.cm.month,'All months')}</select>
     <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
+    <select id="cSt" aria-label="Unit status">${opts(STATUSES.filter(x=>x!=='Cancelled'),S.cm.status,'All unit statuses')}</select>
     <select id="cEl" aria-label="Eligibility"><option value="">Eligible &amp; not yet</option><option value="ok" ${S.cm.el==='ok'?'selected':''}>Eligible only</option><option value="no" ${S.cm.el==='no'?'selected':''}>Not eligible yet</option><option value="out" ${S.cm.el==='out'?'selected':''}>Not fully paid</option></select>
 ${pfSelects()}
-    ${anyPF()||S.cm.month||S.cm.role||S.cm.el?'<button class="btn" id="fClear">Clear filters</button>':''}
+    ${anyPF()||S.cm.month||S.cm.role||S.cm.el||S.cm.status?'<button class="btn" id="fClear">Clear filters</button>':''}
     <button class="btn" id="exComm">Export CSV</button></div>
   ${zero?`<div class="note"><b>Commission rates for sales and managers are still 0%.</b> Fill them in on the <a href="#policy">Policy</a> tab and every figure here updates. Broker amounts already use the rates on each deal.</div>`:''}
   <p class="small mute" style="margin:0 0 10px">Every deal shows its commission. It becomes <b>eligible</b> when the deal is <b>Contracted</b>, the client has paid <b>10%</b> of the selling price, and <b>14 days</b> have passed since the contract date. Broker commission has the 5% tax deducted unless the broker is exempt. Click a row to see its deals and record payments.</p>
@@ -1376,7 +1377,7 @@ async function exportCSV(name, head, rows){
 }
 
 /* ---------- bindings ---------- */
-const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()=>{S.f[x.dataset.f]=x.value;render();}); const fc=$('#fClear'); if(fc) fc.onclick=()=>{Object.assign(S.f,{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}); Object.assign(S.cm,{month:'',role:'',el:''});render();}; const m=$('#fMonth'),p=$('#fProj'),st=$('#fSt'); if(m) m.onchange=()=>{S.f.month=m.value;render();}; if(p) p.onchange=()=>{S.f.project=p.value;render();}; if(st) st.onchange=()=>{S.f.status=st.value;render();}; const ct=$('#fCt'); if(ct) ct.onchange=()=>{S.f.ct=ct.value;render();}; };
+const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()=>{S.f[x.dataset.f]=x.value;render();}); const fc=$('#fClear'); if(fc) fc.onclick=()=>{Object.assign(S.f,{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}); Object.assign(S.cm,{month:'',role:'',el:'',status:''});render();}; const m=$('#fMonth'),p=$('#fProj'),st=$('#fSt'); if(m) m.onchange=()=>{S.f.month=m.value;render();}; if(p) p.onchange=()=>{S.f.project=p.value;render();}; if(st) st.onchange=()=>{S.f.status=st.value;render();}; const ct=$('#fCt'); if(ct) ct.onchange=()=>{S.f.ct=ct.value;render();}; };
 const bind = {
   clients(){ const q=$('#cQ'); q.oninput=()=>{S.cq=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#cQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newCli').onclick=()=>clientForm(); document.querySelectorAll('tr.cli').forEach(tr=>tr.onclick=()=>clientForm(S.clients.find(c=>c.id===tr.dataset.id))); },
@@ -1386,7 +1387,7 @@ const bind = {
     document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
     $('#exDeals').onclick=()=>exportCSV('ARX deals.csv',['Reservation date','Contract date','Project','Building','Unit','Floor','Status','List price','Selling price','Discount %','Client','Partners','Mobile','Channel','Broker','Broker com %','Broker inc %','Sales','Managers','Directors','Note'],
       S.deals.map(d=>[d.reservation_date,d.contract_date,d.project,d.building,d.unit,d.floor,d.status,d.list_price,d.selling_price,num(d.list_price)&&num(d.selling_price)?((1-d.selling_price/d.list_price)*100).toFixed(1):'',d.client,list(d.partners).join(' / '),d.mobile,d.channel,d.broker,num(d.broker_com)*100,num(d.broker_inc)*100,list(d.sales).join(' / '),list(d.managers).join(' / '),list(d.directors).join(' / '),d.note])); },
-  commissions(){ onF(); $('#cMonth').onchange=e=>{S.cm.month=e.target.value;render();}; $('#cRole').onchange=e=>{S.cm.role=e.target.value;render();}; $('#cEl').onchange=e=>{S.cm.el=e.target.value;render();};
+  commissions(){ onF(); $('#cMonth').onchange=e=>{S.cm.month=e.target.value;render();}; $('#cRole').onchange=e=>{S.cm.role=e.target.value;render();}; $('#cEl').onchange=e=>{S.cm.el=e.target.value;render();}; $('#cSt').onchange=e=>{S.cm.status=e.target.value;render();};
     document.querySelectorAll('details.person').forEach(x=>x.ontoggle=()=>{ x.open ? S.cmOpen.add(x.dataset.k) : S.cmOpen.delete(x.dataset.k); });
     document.querySelectorAll('.payBtn').forEach(b=>b.onclick=()=>payForm(b));
     document.querySelectorAll('.payDel').forEach(b=>b.onclick=async()=>{ if (!b.dataset.sure) { b.dataset.sure=1; b.textContent='Remove?'; return; }
