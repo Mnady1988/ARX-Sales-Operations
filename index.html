@@ -88,6 +88,8 @@ details.person[open] summary{background:var(--soft)}
 @media(max-width:700px){details.person summary,.phead{grid-template-columns:1fr 1fr 1fr}.hide-s{display:none}nav a{padding:12px 9px}.top .ttl{display:none}}
 
 
+/* paid % bar */
+.pbar{min-width:70px}.pbar b{font-size:12.5px}.pbar i{display:block;height:5px;background:#e8edf2;border-radius:3px;margin-top:3px;overflow:hidden}.pbar s{display:block;height:100%;background:var(--ok,#1d7a46)}
 /* payment requests */
 .prbar{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin:4px 0 12px}
 .prl{display:grid;gap:6px;flex:1;min-width:300px}
@@ -354,7 +356,7 @@ function lines(d){
     l.key = `${l.role}|${l.name}`; l.due = l.com - l.tax + l.inc; l.ok = el.ok; l.why = el.why; l.from = el.from;
     const legacy = (d.paid||{})[l.key];
     l.pays = legacy ? [{amt:l.due, at:legacy, legacy:true}] : ((d.payouts||{})[l.key] || []);
-    l.pdAmt = l.pays.reduce((t,x)=>t+num(x.amt),0); l.out = Math.max(0, l.due - l.pdAmt); l.paid = l.pdAmt > 0.5 && l.out < 0.5;
+    l.pdAmt = l.pays.reduce((t,x)=>t+num(x.amt),0); l.pdPct = l.due > 0.5 ? Math.min(1, l.pdAmt/l.due) : 0; l.out = Math.max(0, l.due - l.pdAmt); l.paid = l.pdAmt > 0.5 && l.out < 0.5;
   }
   return out;
 }
@@ -593,9 +595,9 @@ const RSRC = {
       C('project','Project','text',l=>l.deal.project), C('building','Building','text',l=>l.deal.building), C('unit','Unit','text',l=>l.deal.unit), C('client','Client','text',l=>nameOf(l.deal),'client'), C('status','Deal status','text',l=>l.deal.status),
       C('type','Sale type','text',l=>TYPE[saleType(l.deal)]), C('contract_date','Contract date','date',l=>l.deal.contract_date), C('share','Share','pct',l=>l.share),
       C('base','Base','money',l=>l.base), C('com','Commission','money',l=>l.com), C('tax','Tax deducted','money',l=>l.tax), C('inc','Incentive','money',l=>l.inc), C('due','Net due','money',l=>l.due),
-      C('eligible','Eligible','text',l=>l.ok?'Yes':'Not yet'), C('why','Why not yet','text',l=>l.why.join('; ')), C('paid','Paid','money',l=>l.pdAmt), C('out','Outstanding','money',l=>l.out),
+      C('eligible','Eligible','text',l=>l.ok?'Yes':'Not yet'), C('why','Why not yet','text',l=>l.why.join('; ')), C('paid','Paid','money',l=>l.pdAmt), C('paid_pct','Paid %','pct',l=>l.pdPct), C('out','Outstanding','money',l=>l.out),
       C('last_paid','Last payment','date',l=>l.pays.length?l.pays[l.pays.length-1].at:'')],
-    def:['month','role','name','building','unit','client','status','due','eligible','paid','out']},
+    def:['month','role','name','building','unit','client','status','due','eligible','paid','paid_pct','out']},
   people: {label:'Achievement by person', perm:'deals_view', deal:true,
     rows:(cfg, ok) => { const role = cfg.prole||'sales', key = {sales:'sales',manager:'managers',director:'directors'}[role], up = {sales:'manager',manager:'director'}[role];
       const m = new Map(), D = S.deals.filter(ok), L = allLines().filter(l => l.role===role && ok(l.deal));
@@ -627,7 +629,7 @@ const RSRC = {
 const RP_PRESETS = [
   ['Deals this month', () => ({src:'deals', from:todayISO().slice(0,8)+'01', to:todayISO()})],
   ['Commission payable now', () => ({src:'commissions', el:'payable', group:'name'})],
-  ['Broker commission', () => ({src:'commissions', role:'broker', group:'name', cols:['month','name','building','unit','client','status','com','tax','inc','due','eligible','paid','out']})],
+  ['Broker commission', () => ({src:'commissions', role:'broker', group:'name', cols:['month','name','building','unit','client','status','com','tax','inc','due','eligible','paid','paid_pct','out']})],
   ['Achievement by salesperson', () => ({src:'people', prole:'sales'})],
   ['Achievement by manager', () => ({src:'people', prole:'manager'})],
   ['Late contracts', () => ({src:'contracts', late:true})],
@@ -1039,17 +1041,18 @@ ${pfSelects()}
   ${(!S.cm.role || S.cm.role!=='broker') ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, 'No team commission here.') : ''}
   ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}`;
 }
+const pctBar = v => `<div class="pbar" title="${(v*100).toFixed(1)}% paid"><b>${+(v*100).toFixed(1)}%</b><i><s style="width:${Math.round(v*100)}%"></s></i></div>`;
 function cmSection(title, sub, A, emptyMsg){
   const T = cmTot(A), br = A.length && A[0].role==='broker', showCli = can('clients_view') || can('deals_view'), pend = prPending();
   const payCell = l => `${l.pays.map((p,i)=>`<div class="small" style="white-space:nowrap">${fm(p.amt)} · ${fd(p.at)}${p.early?' <span title="Paid before eligible" style="color:var(--bad)">⚠</span>':''} <button class="lnk payDel" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" data-i="${i}" ${p.legacy?'data-legacy="1"':''} title="Remove this payment" aria-label="Remove payment">✕</button></div>`).join('')}`;
   return `<div class="bar" style="margin:22px 0 10px;justify-content:space-between;border-left:3px solid var(--amber,#E3A22C);padding-left:10px"><div><h3 style="margin:0">${title}</h3><span class="small mute">${sub}</span></div>
     <div class="small" style="text-align:right">Total <b>${fm(T.due)}</b> · Eligible <b>${fm(T.okDue)}</b>${br&&T.tax?` · tax deducted ${fm(T.tax)}`:''}<br>Paid ${fm(T.paid)} · <span style="color:${T.okOut>0.5?'var(--bad)':'inherit'}">Outstanding (eligible) ${fm(T.okOut)}</span></div></div>
   <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${br?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span class="hide-s">${br?'Net commission':'Commission'}</span><span class="hide-s">Incentive</span><span>Total</span><span>Eligible now</span><span class="hide-s">Outstanding</span></div>
-  ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
-    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
+  ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b><br><span class="small mute">${x.due>0.5?+(x.paid/x.due*100).toFixed(1):0}% paid</span></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
+    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
     ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
       <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
-      <td>${payCell(l)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
+      <td>${payCell(l)}</td><td>${pctBar(l.pdPct)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
       <td>${l.out>0.5?`<button class="btn payBtn" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" style="min-height:30px;font-size:12.5px">Pay…</button>`:''}</td></tr>`).join('')}
     </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:`<div class="empty">${emptyMsg}</div>`}</div>`;
 }
@@ -1168,7 +1171,7 @@ function prDialog(broker){
   <div class="scroll"><table><thead><tr><th></th><th>Unit</th><th>Client</th><th>Status</th><th>Eligible</th><th class="r">Net commission</th><th class="r">Incentive</th><th class="r">Available</th><th class="r">Pay % of net due</th><th class="r">This request</th></tr></thead><tbody>
   ${L.map(({l,avail},i)=>`<tr><td><input type="checkbox" class="chk prChk" data-i="${i}" ${l.ok?'checked':''} aria-label="Include unit ${esc(l.deal.unit)}"></td><td><b>${esc(l.deal.building||'')} ${esc(l.deal.unit)}</b></td><td>${esc(nameOf(l.deal))}</td><td>${esc(l.deal.status)}</td>
     <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
-    <td class="r">${fm(l.com-l.tax)}${l.tax?`<div class="small mute">after 5% (${fm(l.tax)})</div>`:l.com?'<div class="small mute">exempt</div>':''}</td><td class="r">${fm(l.inc)}</td><td class="r">${fm(avail)}${avail < l.out-0.5?'<div class="small mute">part already requested</div>':''}</td>
+    <td class="r">${fm(l.com-l.tax)}${l.tax?`<div class="small mute">after 5% (${fm(l.tax)})</div>`:l.com?'<div class="small mute">exempt</div>':''}</td><td class="r">${fm(l.inc)}</td><td class="r">${fm(avail)}${l.pdPct>0.0005?`<div class="small mute">${+(l.pdPct*100).toFixed(1)}% already paid</div>`:''}${avail < l.out-0.5?'<div class="small mute">part already requested</div>':''}</td>
     <td class="r"><input class="prPct" data-i="${i}" inputmode="decimal" style="width:72px;text-align:right" value="${+(avail/l.due*100).toFixed(2)}"></td><td class="r"><b class="prAmt" data-i="${i}"></b></td></tr>`).join('')}
   </tbody></table></div>
   <div style="display:flex;justify-content:flex-end;gap:24px;align-items:baseline;margin:12px 4px"><span id="prCount" class="small mute"></span><span>Total of this request <b id="prTot" style="font-size:20px;color:var(--navy,#0F5B8E)"></b> EGP</span></div>
@@ -1534,8 +1537,8 @@ const bind = {
       const pays = l.pays.filter((p,i)=>i!==+b.dataset.i);
       if (await savePayouts(l.deal.id, l.key, pays, !!b.dataset.legacy)) toast('Payment removed'); });
     $('#exComm').onclick=()=>{ const L=cmLines();
-      exportCSV(`ARX commissions ${S.cm.month||'all'}.csv`,['Month','Role','Name','Building','Unit','Client','Deal status','Type','Contract date','Share','Base','Commission','Tax deducted','Incentive','Net due','Eligible','Why not yet','Paid','Outstanding'],
-        L.map(l=>[l.month,ROLES[l.role],l.name,l.deal.building,l.deal.unit,nameOf(l.deal),l.deal.status,TYPE[saleType(l.deal)],l.deal.contract_date,l.share,Math.round(l.base),Math.round(l.com),Math.round(l.tax),Math.round(l.inc),Math.round(l.due),l.ok?'Yes':'No',l.why.join('; '),Math.round(l.pdAmt),Math.round(l.out)])); }; },
+      exportCSV(`ARX commissions ${S.cm.month||'all'}.csv`,['Month','Role','Name','Building','Unit','Client','Deal status','Type','Contract date','Share','Base','Commission','Tax deducted','Incentive','Net due','Eligible','Why not yet','Paid','Paid %','Outstanding'],
+        L.map(l=>[l.month,ROLES[l.role],l.name,l.deal.building,l.deal.unit,nameOf(l.deal),l.deal.status,TYPE[saleType(l.deal)],l.deal.contract_date,l.share,Math.round(l.base),Math.round(l.com),Math.round(l.tax),Math.round(l.inc),Math.round(l.due),l.ok?'Yes':'No',l.why.join('; '),Math.round(l.pdAmt),(l.pdPct*100).toFixed(1)+'%',Math.round(l.out)])); }; },
   team(){ const tf=$('#teamFile'); tf.onchange=()=>{ const f=tf.files[0]; tf.value=''; if(f) importTeam(f); }; document.querySelectorAll('.addP').forEach(b=>b.onclick=()=>personForm(null,b.dataset.role));
     document.querySelectorAll('.editP').forEach(b=>b.onclick=()=>personForm(S.people.find(p=>p.id===b.dataset.id)));
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
