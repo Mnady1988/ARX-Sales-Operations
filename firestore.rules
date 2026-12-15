@@ -46,6 +46,10 @@ service cloud.firestore {
       allow read: if allowed();
       allow write: if can('team_edit') || can('backup');
     }
+    match /payreqs/{id} {
+      allow read: if can('commissions_view') || can('commissions_pay');
+      allow write: if can('commissions_pay');
+    }
     match /reports/{id} {
       allow read, write: if can('reports');
     }

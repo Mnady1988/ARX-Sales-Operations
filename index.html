@@ -88,6 +88,11 @@ details.person[open] summary{background:var(--soft)}
 @media(max-width:700px){details.person summary,.phead{grid-template-columns:1fr 1fr 1fr}.hide-s{display:none}nav a{padding:12px 9px}.top .ttl{display:none}}
 
 
+/* payment requests */
+.prbar{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin:4px 0 12px}
+.prl{display:grid;gap:6px;flex:1;min-width:300px}
+.prl .prq{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lnk2{background:none;border:0;color:var(--navy,#0F5B8E);font-weight:600;cursor:pointer;font-size:12.5px;padding:2px 4px;text-decoration:underline}
 /* reports tab */
 .rpg{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:900px){.rpg{grid-template-columns:1fr}}
@@ -254,7 +259,7 @@ function gate(){
   hide('#dDel', can('deals_delete')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
   hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
-  hide('.payBtn,.payDel', can('commissions_pay'));
+  hide('.payBtn,.payDel,.prNew,.prPaid,.prCancel', can('commissions_pay'));
   hide('.addP,.editP,#addB,.editB', can('team_edit')); if (!can('team_edit')) { const t = $('#teamFile'); if (t) t.closest('label').style.display = 'none'; }
   if (!can('policy')) { document.querySelectorAll('[id^="pol_"]').forEach(i => i.disabled = true); hide('#polSave', false); }
   if (!can('backup')) { const b = $('#bkOut'); if (b) b.closest('.card').style.display = 'none'; }
@@ -369,7 +374,7 @@ async function start(){
     S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
     if (key==='deals') clearTimeout(timer); render();
   }, e => { S.loaded[key]=true; S[key]=[]; S.on[key]=false; if (e.code!=='permission-denied') toast('Could not load '+key+': '+e.code); render(); });
-  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports')};
+  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view')};
     for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
   S.on = {}; subs();
   db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
@@ -1035,16 +1040,16 @@ ${pfSelects()}
   ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}`;
 }
 function cmSection(title, sub, A, emptyMsg){
-  const T = cmTot(A), br = A.length && A[0].role==='broker', showCli = can('clients_view') || can('deals_view');
+  const T = cmTot(A), br = A.length && A[0].role==='broker', showCli = can('clients_view') || can('deals_view'), pend = prPending();
   const payCell = l => `${l.pays.map((p,i)=>`<div class="small" style="white-space:nowrap">${fm(p.amt)} · ${fd(p.at)}${p.early?' <span title="Paid before eligible" style="color:var(--bad)">⚠</span>':''} <button class="lnk payDel" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" data-i="${i}" ${p.legacy?'data-legacy="1"':''} title="Remove this payment" aria-label="Remove payment">✕</button></div>`).join('')}`;
   return `<div class="bar" style="margin:22px 0 10px;justify-content:space-between;border-left:3px solid var(--amber,#E3A22C);padding-left:10px"><div><h3 style="margin:0">${title}</h3><span class="small mute">${sub}</span></div>
     <div class="small" style="text-align:right">Total <b>${fm(T.due)}</b> · Eligible <b>${fm(T.okDue)}</b>${br&&T.tax?` · tax deducted ${fm(T.tax)}`:''}<br>Paid ${fm(T.paid)} · <span style="color:${T.okOut>0.5?'var(--bad)':'inherit'}">Outstanding (eligible) ${fm(T.okOut)}</span></div></div>
   <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${br?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span class="hide-s">${br?'Net commission':'Commission'}</span><span class="hide-s">Incentive</span><span>Total</span><span>Eligible now</span><span class="hide-s">Outstanding</span></div>
   ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
-    <div class="lines scroll"><table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
+    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
     ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
       <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
-      <td>${payCell(l)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}</td>
+      <td>${payCell(l)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
       <td>${l.out>0.5?`<button class="btn payBtn" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" style="min-height:30px;font-size:12.5px">Pay…</button>`:''}</td></tr>`).join('')}
     </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:`<div class="empty">${emptyMsg}</div>`}</div>`;
 }
@@ -1077,6 +1082,140 @@ function payForm(btn){
     if (a > l.out + 1) return toast(`That's more than the ${fm(l.out)} EGP left`);
     const pays = [...l.pays.filter(p=>!p.legacy), ...(l.pays.find(p=>p.legacy)?[{amt:l.due, at:l.pays[0].at}]:[]), {amt:a, at:$('#py_date').value||todayISO(), by:meName(), early:!l.ok}];
     if (await savePayouts(l.deal.id, l.key, pays, true)) toast(`Payment of ${fm(a)} EGP saved`); };
+}
+
+/* ---------- payment request (طلب صرف) for broker companies ---------- */
+const PR_BG = window.__PR_BG || null;
+const PR_DEPT = 'عمليات البيع';
+function tafqeet(n){
+  n = Math.round(n); if (!n) return 'صفر';
+  const ones = ['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'];
+  const tens = ['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'];
+  const hund = ['','مائة','مائتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'];
+  const u1000 = x => { const h = Math.floor(x/100), r = x%100, p = []; if (h) p.push(hund[h]);
+    if (r) p.push(r < 20 ? ones[r] : (r%10 ? ones[r%10]+' و'+tens[Math.floor(r/10)] : tens[Math.floor(r/10)])); return p.join(' و'); };
+  const scale = (x, one, two, few, many) => x===1 ? one : x===2 ? two : x<=10 ? u1000(x)+' '+few : u1000(x)+' '+many;
+  const parts = [], b = Math.floor(n/1e9), m = Math.floor(n/1e6)%1000, t = Math.floor(n/1e3)%1000, r = n%1000;
+  if (b) parts.push(scale(b,'مليار','ملياران','مليارات','مليار'));
+  if (m) parts.push(scale(m,'مليون','مليونان','ملايين','مليون'));
+  if (t) parts.push(scale(t,'ألف','ألفان','آلاف','ألف'));
+  if (r) parts.push(u1000(r));
+  return parts.join(' و');
+}
+const prTafqeet = n => `فقط ${tafqeet(n)} جنيهًا مصريًا لا غير`;
+const AR_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const arDate = s => { const d = new Date(String(s)+'T00:00:00Z'); return isNaN(d) ? '' : `${d.getUTCDate()} ${AR_MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const prNo = n => String(n).padStart(4,'0');
+const prPending = () => { const m = {}; for (const r of (S.payreqs||[])) if (r.status==='pending') for (const it of r.items||[]) { const k = it.deal+'|'+it.key; m[k] = (m[k]||0) + num(it.amt); } return m; };
+const arPct = v => `${+(v*100).toFixed(2)}%`;
+function prRows(r){
+  const rows = [];
+  for (const it of r.items) { const part = it.pct < 0.9999 ? ` – صرف ${+(it.pct*100).toFixed(1)}%` : '', where = `وحدة ${it.unit}${it.building?' – مبنى '+it.building:''}`;
+    if (it.com) rows.push([`عمولة ${where}${it.client?' – العميل: '+it.client:''} – ${fm(it.price)} × ${arPct(it.rate)} = ${fm(it.com)}${it.tax?` – خصم 5% (${fm(it.tax)})`:it.exempt?' – معفاة من الخصم':''}${part}`, it.comAmt ?? (it.com - it.tax)*it.pct]);
+    if (it.inc) rows.push([`انسنتف ${where} – ${fm(it.price)} × ${arPct(it.irate)}${part}`, it.incAmt ?? it.inc*it.pct]); }
+  return rows;
+}
+async function drawPayreq(r){
+  try { await document.fonts.load('600 24px Cairo'); await document.fonts.load('700 24px Cairo'); } catch(e){}
+  const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('bg')); i.src=PR_BG; });
+  const rows = prRows(r), pages = [];
+  for (let i = 0; i < Math.max(1, rows.length); i += 8) pages.push(rows.slice(i, i+8));
+  return pages.map((chunk, pi) => {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img,0,0); const k = c.width/935;   // template measured at 935 px wide
+    const T = (txt, x1, x2, yb, o={}) => { const s = String(txt??'').trim(); if (!s) return; let size = o.size||10.5;
+      g.fillStyle = '#0d2c6b'; g.direction = /[؀-ۿ]/.test(s) ? 'rtl' : 'ltr'; g.textAlign = 'center';
+      do { g.font = `${o.w||600} ${size*k*1.32}px Cairo, Tahoma, sans-serif`; if (g.measureText(s).width <= (x2-x1-8)*k) break; size -= 0.25; } while (size > 5.5);
+      g.fillText(s, (x1+x2)/2*k, yb*k); };
+    const last = pi === pages.length-1, tot = rows.reduce((t,x)=>t+x[1],0);
+    T(`طلب رقم: ${prNo(r.no)}${pages.length>1?` · صفحة ${pi+1} من ${pages.length}`:''}`, 360, 580, 352, {size:8, w:500});
+    T(arDate(r.date), 428, 750, 384); T(r.dept||PR_DEPT, 22, 345, 384); T(r.broker, 428, 750, 410); T(r.project, 22, 345, 410);
+    const ys = [460,484,508,532,556,581,605,629,654];
+    chunk.forEach(([t,a], i) => { T(t, 22, 750, ys[i]+17, {size:8.4}); T(fm(a), 750, 912, ys[i]+17, {w:700}); });
+    g.fillStyle = 'rgb(208,206,206)'; g.fillRect(753*k, 657*k, 157*k, 22*k);
+    if (last) { T(fm(tot), 750, 912, 674, {w:700}); T(prTafqeet(tot), 22, 750, 674, {size:9}); }
+    else T('يتبع في الصفحة التالية', 22, 750, 674, {size:9});
+    T(r.byName||'', 735, 850, 713, {size:9});
+    String(r.notes||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,4).forEach((n,i) => T(n, 22, 912, 776+24*i+17, {size:9}));
+    return c;
+  });
+}
+async function prDownload(r){
+  if (!PR_BG) return toast('The payment request form is only available on the online system.');
+  let cs; try { cs = await drawPayreq(r); } catch(e){ return toast('Could not load the form template – check your connection.'); }
+  try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const pdf = new window.jspdf.jsPDF({unit:'pt', format:'letter'});
+    cs.forEach((c,i) => { if (i) pdf.addPage('letter'); pdf.addImage(c.toDataURL('image/jpeg',0.92), 'JPEG', 0, 0, 612, 792); });
+    await S.dl.save({filename:`Payment request ${prNo(r.no)} - ${r.broker}.pdf`.replace(/[\\/:*?"<>|]/g,'-'), data:pdf.output('blob')});
+  } catch(e){ toast(e && e.message==='load' ? 'Could not load the PDF tool – check your connection.' : 'Download cancelled'); }
+}
+function prList(broker){
+  const L = (S.payreqs||[]).filter(r => r.broker===broker && r.status!=='cancelled').sort((a,b)=>b.no-a.no);
+  const tot = r => (r.items||[]).reduce((t,x)=>t+num(x.amt),0);
+  return `<div class="prbar"><button class="btn amb prNew" data-b="${esc(broker)}">طلب صرف</button>
+    ${L.length?`<div class="prl">${L.map(r=>`<div class="prq"><b>طلب ${prNo(r.no)}</b><span>${fd(r.date)} · ${plural(r.items.length,'unit')} · <b>${fm(tot(r))}</b> EGP</span>
+      ${r.status==='paid'?`<span class="pill" style="background:#e3f4ea;color:#1d7a46">Paid ${fd(r.paidAt)}</span>`:`<span class="pill" style="background:#fff3dc;color:#8a5a00">Pending</span>`}
+      <button class="lnk2 prPdf" data-id="${esc(r.id)}">PDF</button>
+      ${r.status==='pending'?`<button class="lnk2 prPaid" data-id="${esc(r.id)}">Confirm paid</button><button class="lnk2 prCancel" data-id="${esc(r.id)}" style="color:var(--bad)">Cancel</button>`:''}</div>`).join('')}</div>`:''}</div>`;
+}
+function prDialog(broker){
+  const pend = prPending();
+  const L = allLines().filter(l => l.role==='broker' && l.name===broker).map(l => ({l, avail: Math.max(0, l.out - (pend[l.deal.id+'|'+l.key]||0))})).filter(x => x.avail > 0.5)
+    .sort((a,b) => (b.l.ok?1:0)-(a.l.ok?1:0) || (a.l.deal.building||'').localeCompare(b.l.deal.building||'') || String(a.l.deal.unit).localeCompare(String(b.l.deal.unit)));
+  const no = Math.max(0, ...(S.payreqs||[]).map(r=>num(r.no))) + 1;
+  $('#panel').innerHTML = `<div class="bar"><h2>طلب صرف · ${esc(broker)}</h2><span class="small mute">Request no. ${prNo(no)}</span><button class="btn" id="prX">Close</button></div>
+  ${L.length ? `<div class="form" style="grid-template-columns:repeat(5,1fr)"><label>Date<input type="date" id="pr_date" value="${todayISO()}"></label><label>Department<input value="${PR_DEPT}" readonly></label><label>Beneficiary<input value="${esc(broker)}" readonly></label><label>Project<input id="pr_proj" readonly></label><label>Requested by (مقدم الطلب)<input id="pr_by" value="${esc(S.me && S.me.name ? S.me.name : '')}" placeholder="Your name"></label></div>
+  <div class="scroll"><table><thead><tr><th></th><th>Unit</th><th>Client</th><th>Status</th><th>Eligible</th><th class="r">Net commission</th><th class="r">Incentive</th><th class="r">Available</th><th class="r">Pay % of net due</th><th class="r">This request</th></tr></thead><tbody>
+  ${L.map(({l,avail},i)=>`<tr><td><input type="checkbox" class="chk prChk" data-i="${i}" ${l.ok?'checked':''} aria-label="Include unit ${esc(l.deal.unit)}"></td><td><b>${esc(l.deal.building||'')} ${esc(l.deal.unit)}</b></td><td>${esc(nameOf(l.deal))}</td><td>${esc(l.deal.status)}</td>
+    <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
+    <td class="r">${fm(l.com-l.tax)}${l.tax?`<div class="small mute">after 5% (${fm(l.tax)})</div>`:l.com?'<div class="small mute">exempt</div>':''}</td><td class="r">${fm(l.inc)}</td><td class="r">${fm(avail)}${avail < l.out-0.5?'<div class="small mute">part already requested</div>':''}</td>
+    <td class="r"><input class="prPct" data-i="${i}" inputmode="decimal" style="width:72px;text-align:right" value="${+(avail/l.due*100).toFixed(2)}"></td><td class="r"><b class="prAmt" data-i="${i}"></b></td></tr>`).join('')}
+  </tbody></table></div>
+  <div style="display:flex;justify-content:flex-end;gap:24px;align-items:baseline;margin:12px 4px"><span id="prCount" class="small mute"></span><span>Total of this request <b id="prTot" style="font-size:20px;color:var(--navy,#0F5B8E)"></b> EGP</span></div>
+  <div id="prWarn"></div>
+  <label class="small mute" style="display:block">Notes on payment – up to 4 lines (ملاحظات عند الصرف)<textarea id="pr_notes" rows="3" style="width:100%;margin-top:4px"></textarea></label>
+  <div class="foot" style="position:static;margin-top:12px"><button class="btn pri" id="prGo">Save request &amp; download PDF</button><span class="small mute">Saved as <b>Pending</b>. Press <b>Confirm paid</b> on the request when the money goes out.</span></div>`
+  : '<div class="empty">Nothing left to request for this broker – everything is paid or already in a pending request.</div>'}`;
+  $('#drawer').classList.add('open'); $('#prX').onclick = closeDrawer;
+  if (!L.length) return;
+  const pick = () => L.map((x,i) => { const on = $(`.prChk[data-i="${i}"]`).checked, p = Math.max(0, num($(`.prPct[data-i="${i}"]`).value))/100;
+    return {...x, on, p, amt: on ? Math.min(x.avail, x.l.due*p) : 0, over: on && x.l.due*p > x.avail + 1}; });
+  const upd = () => { const P = pick(), S_ = P.filter(x=>x.on);
+    P.forEach((x,i) => $(`.prAmt[data-i="${i}"]`).textContent = x.on ? fm(x.amt) : '—');
+    $('#prTot').textContent = fm(S_.reduce((t,x)=>t+x.amt,0)); $('#prCount').textContent = plural(S_.length,'unit')+' selected';
+    $('#pr_proj').value = [...new Set(S_.map(x=>x.l.deal.project).filter(Boolean))].join(' / ');
+    const early = S_.filter(x=>!x.l.ok), over = S_.filter(x=>x.over);
+    $('#prWarn').innerHTML = (early.length?`<div class="note" style="border-color:var(--bad)">⚠ ${plural(early.length,'unit')} not eligible yet: ${early.map(x=>esc((x.l.deal.building||'')+' '+x.l.deal.unit)).join(', ')}. They stay in the request with this warning (not on the printed form).</div>`:'') +
+      (over.length?`<div class="note">Pay % above what is left was capped at the available amount for ${over.map(x=>esc(x.l.deal.unit)).join(', ')}.</div>`:''); };
+  document.querySelectorAll('.prChk,.prPct').forEach(e => e.oninput = e.onchange = upd); upd();
+  $('#prGo').onclick = async () => { const S_ = pick().filter(x=>x.on && x.amt > 0.5); if (!S_.length) return toast('Tick at least one unit');
+    const b = $('#prGo'); b.disabled = true;
+    const items = S_.map(({l, amt}) => { const d = l.deal, f = amt / l.due, comAmt = Math.round((l.com - l.tax)*f), incAmt = Math.round(l.inc*f);
+      return {comAmt, incAmt, deal:d.id, key:l.key, unit:d.unit, building:d.building||'', client:nameOf(d), project:d.project||'', price:num(d.selling_price), rate:num(d.broker_com), irate:num(d.broker_inc),
+        com:l.com, tax:l.tax, inc:l.inc, exempt:!l.taxed && l.com>0, pct:f, amt:comAmt+incAmt, early:!l.ok}; });
+    const id = 'PR' + Date.now().toString(36), r = {no, broker, date:$('#pr_date').value||todayISO(), dept:PR_DEPT, project:$('#pr_proj').value, notes:$('#pr_notes').value.trim(),
+      items, status:'pending', by:S.me?S.me.email:'', byName:$('#pr_by').value.trim(), createdAt:new Date().toISOString()};
+    if (!(await save('payreqs/'+id, r))) { b.disabled = false; return; }
+    toast(`Request ${prNo(no)} saved`); await prDownload({...r, id}); closeDrawer(); render(); };
+}
+async function prConfirm(r){
+  const at = todayISO(), byDeal = {};
+  for (const it of r.items) (byDeal[it.deal] = byDeal[it.deal] || []).push(it);
+  for (const [dealId, its] of Object.entries(byDeal)) { const d = S.deals.find(x=>x.id===dealId); if (!d) continue;
+    const {id, ...body} = d, payouts = {...(d.payouts||{})}, paid = {...(d.paid||{})};
+    for (const it of its) { const prev = paid[it.key] ? [] : (payouts[it.key]||[]); delete paid[it.key];
+      const legacy = (d.paid||{})[it.key] ? [{amt:it.amt, at:d.paid[it.key]}] : [];
+      payouts[it.key] = [...legacy, ...prev, {amt:it.amt, at, by:meName(), req:r.no, early:!!it.early}]; }
+    try { await S.db.doc('deals/'+dealId).set({...body, paid, payouts}); } catch(e){ return toast('Could not save: '+e.code); } }
+  const {id, ...rb} = r; if (await save('payreqs/'+r.id, {...rb, status:'paid', paidAt:at, paidBy:meName()})) toast(`Request ${prNo(r.no)} marked paid`);
+}
+function bindPayreqs(){
+  document.querySelectorAll('.prNew').forEach(b => b.onclick = () => prDialog(b.dataset.b));
+  const R = id => (S.payreqs||[]).find(r=>r.id===id);
+  document.querySelectorAll('.prPdf').forEach(b => b.onclick = () => prDownload(R(b.dataset.id)));
+  document.querySelectorAll('.prPaid').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Record the payment'; return; } prConfirm(R(b.dataset.id)); });
+  document.querySelectorAll('.prCancel').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Cancel request?'; return; }
+    const {id, ...r} = R(b.dataset.id); if (await save('payreqs/'+id, {...r, status:'cancelled', cancelledAt:todayISO(), cancelledBy:meName()})) toast('Request cancelled'); });
 }
 
 /* ---------- reservation form ---------- */
@@ -1389,7 +1528,7 @@ const bind = {
       S.deals.map(d=>[d.reservation_date,d.contract_date,d.project,d.building,d.unit,d.floor,d.status,d.list_price,d.selling_price,num(d.list_price)&&num(d.selling_price)?((1-d.selling_price/d.list_price)*100).toFixed(1):'',d.client,list(d.partners).join(' / '),d.mobile,d.channel,d.broker,num(d.broker_com)*100,num(d.broker_inc)*100,list(d.sales).join(' / '),list(d.managers).join(' / '),list(d.directors).join(' / '),d.note])); },
   commissions(){ onF(); $('#cMonth').onchange=e=>{S.cm.month=e.target.value;render();}; $('#cRole').onchange=e=>{S.cm.role=e.target.value;render();}; $('#cEl').onchange=e=>{S.cm.el=e.target.value;render();}; $('#cSt').onchange=e=>{S.cm.status=e.target.value;render();};
     document.querySelectorAll('details.person').forEach(x=>x.ontoggle=()=>{ x.open ? S.cmOpen.add(x.dataset.k) : S.cmOpen.delete(x.dataset.k); });
-    document.querySelectorAll('.payBtn').forEach(b=>b.onclick=()=>payForm(b));
+    document.querySelectorAll('.payBtn').forEach(b=>b.onclick=()=>payForm(b)); bindPayreqs();
     document.querySelectorAll('.payDel').forEach(b=>b.onclick=async()=>{ if (!b.dataset.sure) { b.dataset.sure=1; b.textContent='Remove?'; return; }
       const l = allLines().find(x=>x.deal.id===b.dataset.deal && x.key===b.dataset.key); if (!l) return;
       const pays = l.pays.filter((p,i)=>i!==+b.dataset.i);
