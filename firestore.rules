@@ -30,12 +30,12 @@ service cloud.firestore {
     }
     match /files/{id} {
       allow read: if can('clients_view') || can('deals_view') || can('backup');
-      allow create, update: if can('clients_edit') || can('backup');
-      allow delete: if can('clients_edit') || can('clients_delete') || can('backup');
+      allow create, update: if can('clients_edit') || can('payments_add') || can('backup');
+      allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('backup');
       match /parts/{p} {
         allow read: if can('clients_view') || can('deals_view') || can('backup');
-        allow create, update: if can('clients_edit') || can('backup');
-        allow delete: if can('clients_edit') || can('clients_delete') || can('backup');
+        allow create, update: if can('clients_edit') || can('payments_add') || can('backup');
+        allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('backup');
       }
     }
     match /people/{id} {
@@ -45,6 +45,13 @@ service cloud.firestore {
     match /brokers/{id} {
       allow read: if allowed();
       allow write: if can('team_edit') || can('backup');
+    }
+    match /payments/{id} {
+      allow read: if can('clients_view') || can('deals_view') || can('commissions_view') || can('backup');
+      allow create: if can('payments_add') || can('backup');
+      allow update: if can('payments_edit') || can('backup')
+        || (can('payments_add') && resource.data.deal_id == '' && only(['deal_id', 'updatedAt', 'assignedBy']));
+      allow delete: if can('payments_edit') || can('backup');
     }
     match /payreqs/{id} {
       allow read: if can('commissions_view') || can('commissions_pay');

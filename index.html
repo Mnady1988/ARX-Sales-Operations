@@ -90,6 +90,10 @@ details.person[open] summary{background:var(--soft)}
 
 /* paid % bar */
 .pbar{min-width:70px}.pbar b{font-size:12.5px}.pbar i{display:block;height:5px;background:#e8edf2;border-radius:3px;margin-top:3px;overflow:hidden}.pbar s{display:block;height:100%;background:var(--ok,#1d7a46)}
+/* client payment modal */
+#payModal{position:fixed;inset:0;z-index:70;background:#0b1f3366;display:none;place-items:center;padding:20px;overflow:auto}
+#payModal .pmbox{background:#fff;border-radius:14px;box-shadow:0 10px 40px #0004;padding:18px 20px;width:min(860px,100%);max-height:calc(100vh - 40px);overflow:auto}
+@media(max-width:700px){#pmForm{grid-template-columns:1fr!important}}
 /* payment requests */
 .prbar{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin:4px 0 12px}
 .prl{display:grid;gap:6px;flex:1;min-width:300px}
@@ -236,15 +240,15 @@ const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{dea
 const PERMS = [
   ['Dashboard', [['dashboard','See the dashboard'],['reports','Reports: build, save & export (PDF / Excel)']]],
   ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages']]],
-  ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients']]],
+  ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients'],['payments_add','Record client payments'],['payments_edit','Edit, move & delete client payments']]],
   ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
   ['Team', [['team_view','See team & brokers'],['team_edit','Add, edit & import team and brokers']]],
   ['Settings', [['policy','Edit commission policy'],['backup','Backup & restore']]]
 ];
 const PKEYS = PERMS.flatMap(([,l]) => l.map(([k]) => k));
-const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', commissions_pay:'commissions_view', team_edit:'team_view'};
+const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', payments_add:'clients_view', payments_edit:'payments_add', commissions_pay:'commissions_view', team_edit:'team_view'};
 const PRESETS = {
-  ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','clients_view','clients_edit','commissions_view','team_view']],
+  ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','clients_view','clients_edit','payments_add','commissions_view','team_view']],
   clients: ['Clients only', ['clients_view','clients_edit','deals_view']],
   view: ['View only', ['dashboard','deals_view','clients_view','commissions_view','team_view']],
   all: ['Everything (except users)', PKEYS],
@@ -260,7 +264,7 @@ function gate(){
     f.querySelectorAll('button').forEach(b => { if (!keep.includes(b.id)) b.style.display = 'none'; }); };
   document.querySelectorAll('#nav a').forEach(a => { const t = a.getAttribute('href').slice(1); a.style.display = TABS[t] && TABS[t]() ? '' : 'none'; });
   hide('#newDeal,#cNewDeal', can('deals_edit')); lock('#dForm', can('deals_edit'), ['dPrint','dDel','dDelY']);
-  hide('#dDel', can('deals_delete')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
+  hide('#dDel', can('deals_delete')); hide('.payNew,.payAssign', can('payments_add')); hide('.payEdit', can('payments_edit')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
   hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
   hide('.payBtn,.payDel,.prNew,.prPaid,.prCancel', can('commissions_pay'));
@@ -330,9 +334,9 @@ const parseAmt = v => { if (typeof v === 'number') return v; let t = String(v??'
   t = t.replace(/(egp|le|l\.e\.?|جم|ج\.م|جنيه)$/,''); const m = t.match(/^(\d+(?:\.\d+)?)(k|m|mn|ألف|الف|مليون)?$/); if (!m) return null;
   return +m[1] * ({k:1e3,'ألف':1e3,'الف':1e3,m:1e6,mn:1e6,'مليون':1e6}[m[2]] || 1); };
 function eligibility(d){
-  const why = [], sp = num(d.selling_price), pa = parseAmt(d.paid_amount), raw = String(d.paid_amount??'').trim();
+  const why = [], sp = num(d.selling_price), pa = paidOf(d), raw = String(d.paid_amount??'').trim();
   if (d.status !== 'Contracted') why.push(`Deal is ${d.status}, not Contracted`);
-  if (pa === null) why.push(raw ? `Paid amount "${raw}" isn't an EGP number` : 'No paid amount on the deal');
+  if (pa === null) why.push(raw ? `Old paid amount "${raw}" isn't an EGP number – record the payments` : 'No payments recorded');
   else if (!sp || pa < sp*MIN_PAID - 0.5) why.push(`Client paid ${sp?(pa/sp*100).toFixed(1):'0'}% (needs 10%)`);
   let from = '';
   if (d.contract_date) { const t = new Date(d.contract_date+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+WAIT_DAYS); from = t.toISOString().slice(0,10);
@@ -366,7 +370,7 @@ function lines(d){
   return out;
 }
 const allLines = () => S.deals.flatMap(lines);
-window.__arx = {allLines};
+window.__arx = {allLines, get paidOf(){ return typeof paidOf==="function" ? paidOf : null; }};
 
 /* ---------- data ---------- */
 async function start(){
@@ -381,9 +385,10 @@ async function start(){
     S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
     if (key==='deals') clearTimeout(timer); render();
   }, e => { S.loaded[key]=true; S[key]=[]; S.on[key]=false; if (e.code!=='permission-denied') toast('Could not load '+key+': '+e.code); render(); });
-  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view')};
+  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view'), payments:can('clients_view')||can('deals_view')||can('commissions_view')||can('backup')};
     for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
   S.on = {}; subs();
+  db.doc('settings/payments').onSnapshot(s => { S.paySet = s.exists ? s.data() : null; render(); }, ()=>{});
   db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
 }
 
@@ -453,6 +458,8 @@ function dashboard(){
     <div class="card kpi"><div class="l">Pipeline (not contracted)</div><div class="v">${fM(tot-sum(con))}<small>M</small></div><div class="s">${plural(+(cnt(act)-cnt(con)).toFixed(1),'deal')}</div></div>
     <div class="card kpi"><div class="l">Avg. discount on contracted</div><div class="v">${(disc*100).toFixed(1)}<small>%</small></div><div class="s">below list price</div></div>
     <div class="card kpi"><div class="l">Commission eligible now</div><div class="v">${fM2(due)}<small>M</small></div><div class="s">${fM2(unpaid)}M of it not paid yet</div></div>
+    ${(() => { const mo = S.f.month || todayISO().slice(0,7), P = (S.payments||[]).filter(p => (p.date||'').slice(0,7)===mo && (!S.f.project || ((S.deals.find(d=>d.id===p.deal_id)||{}).project===S.f.project)));
+      const v = P.reduce((t,p)=>t+num(p.egp),0); return `<div class="card kpi"><div class="l">Collected · ${esc(mLabel(mo))}</div><div class="v">${fM2(v)}<small>M</small></div><div class="s">${plural(P.length,'payment')} from clients</div></div>`; })()}
     <div class="card kpi"><div class="l">Cancelled</div><div class="v">${fM(sum(by('Cancelled')))}<small>M</small></div><div class="s">${plural(cnt(by('Cancelled')),'deal')}</div></div>
   </div>
   <div class="grid2">
@@ -588,7 +595,7 @@ const RSRC = {
       C('client','Client','text',nameOf,'client'), C('partners','Partners','text',d=>list(d.partners).join(' / '),'client'), C('mobile','Mobile','text',d=>clientOf(d)?.mobile||d.mobile,'client'),
       C('list_price','List price','money',d=>num(d.list_price)||''), C('selling_price','Selling price','money',d=>num(d.selling_price)||''),
       C('discount','Discount','pct',d=>num(d.list_price)&&num(d.selling_price)?1-num(d.selling_price)/num(d.list_price):''),
-      C('paid_amount','Paid amount','text',d=>d.paid_amount), C('paid_pct','Paid % of price','pct',d=>{const a=parseAmt(d.paid_amount),s=num(d.selling_price);return a!==null&&s?a/s:'';}),
+      C('paid_amount','Paid (EGP)','money',d=>paidOf(d)??''), C('old_paid','Old paid amount','text',d=>d.paid_amount), C('paid_pct','Paid % of price','pct',d=>{const a=paidOf(d),s=num(d.selling_price);return a!==null&&s?a/s:'';}),
       C('down_payment','Down payment','text',d=>d.down_payment), C('installments','Installments','text',d=>d.installments), C('installment_value','Installment value','money',d=>num(d.installment_value)||''),
       C('channel','Channel','text',d=>d.channel), C('broker','Broker / source','text',d=>d.broker), C('broker_com','Broker com. %','pct',d=>num(d.broker_com)||''), C('broker_inc','Broker inc. %','pct',d=>num(d.broker_inc)||''),
       C('sales','Salesperson','text',d=>list(d.sales).join(' / ')), C('managers','Manager','text',d=>list(d.managers).join(' / ')), C('directors','Director','text',d=>list(d.directors).join(' / ')),
@@ -623,12 +630,22 @@ const RSRC = {
       C('delivered','Delivered / shipped','date',d=>ctStep(d,'delivered').at), C('method','Delivery','text',d=>ctStep(d,'delivered').method), C('courier','Courier','text',d=>ctStep(d,'delivered').courier), C('tracking','Tracking no.','text',d=>ctStep(d,'delivered').tracking),
       C('contract_date','Contract date','date',d=>d.contract_date), C('selling_price','Selling price','money',d=>num(d.selling_price)||''), C('sales','Salesperson','text',d=>list(d.sales).join(' / '))],
     def:['project','building','unit','client','stage','days','late','printed','client_signed','company_signed','delivered']},
+  payments: {label:'Client payments', perm:'clients_view', deal:true,
+    rows:(cfg, ok) => { const dealF = cfg.project||cfg.statuses.length||cfg.sales||cfg.manager||cfg.director||cfg.broker, ok2 = rpDealOk({...cfg, from:'', to:''});
+      return (S.payments||[]).filter(p => (!cfg.from || (p.date||'') >= cfg.from) && (!cfg.to || (p.date||'') <= cfg.to) && (!cfg.pkind || (cfg.pkind==='refund' ? p.kind==='refund' : p.kind!=='refund'))
+        && (!dealF || ((d => d && ok2(d))(S.deals.find(d=>d.id===p.deal_id))))); },
+    cols:[C('date','Date','date',p=>p.date), C('month','Month','text',p=>p.date?mLabel(p.date.slice(0,7)):''), C('client','Client','text',p=>p.client_name,'client'),
+      C('project','Project','text',p=>(S.deals.find(d=>d.id===p.deal_id)||{}).project||''), C('unit','Unit','text',p=>p.deal_id?unitLabel(S.deals.find(d=>d.id===p.deal_id)):'Not assigned'),
+      C('kind','Kind','text',p=>p.kind==='refund'?'Refund':'Payment'), C('type','Type','text',p=>p.type), C('amount','Amount','num',p=>num(p.amount)*(p.kind==='refund'?-1:1)), C('currency','Currency','text',p=>p.currency||'EGP'),
+      C('rate','Exchange rate','num',p=>(p.currency||'EGP')==='EGP'?'':num(p.rate)), C('egp','EGP','money',p=>num(p.egp)), C('method','Method','text',p=>p.method), C('bank','Bank','text',p=>p.bank),
+      C('ref','Reference','text',p=>p.ref), C('notes','Notes','text',p=>p.notes), C('by','Recorded by','text',p=>p.byName||p.by), C('receipts','Receipts','num',p=>(p.files||[]).length||'')],
+    def:['date','client','project','unit','type','method','ref','egp']},
   clients: {label:'Clients', perm:'clients_view', deal:false,
     rows:(cfg, ok) => { const q = (cfg.q||'').trim().toLowerCase(), byDeal = cfg.from||cfg.to||cfg.project||cfg.statuses.length||cfg.sales||cfg.manager||cfg.director||cfg.broker;
       return S.clients.filter(c => (!q || [c.name,c.mobile,c.mobile2,c.national_id,c.email].join(' ').toLowerCase().includes(q)) && (!byDeal || cliDeals(c).some(ok))); },
     cols:[C('name','Name','text',c=>c.name), C('mobile','Mobile','text',c=>c.mobile), C('mobile2','Mobile 2','text',c=>c.mobile2), C('national_id','National ID / passport','text',c=>c.national_id), C('nationality','Nationality','text',c=>c.nationality),
       C('email','Email','text',c=>c.email), C('address','Address','text',c=>c.address), C('deals','Deals','num',c=>cliDeals(c).length), C('units','Units','text',c=>cliDeals(c).map(d=>(d.building?d.building+' ':'')+d.unit).join(', ')),
-      C('value','Total value','money',c=>cliDeals(c).filter(d=>d.status!=='Cancelled').reduce((t,d)=>t+num(d.selling_price),0)), C('docs','Documents','num',c=>list(c.docs).length), C('created','Added on','date',c=>(c.createdAt||'').slice(0,10))],
+      C('value','Total value','money',c=>cliDeals(c).filter(d=>d.status!=='Cancelled').reduce((t,d)=>t+num(d.selling_price),0)), C('paid','Total paid (EGP)','money',c=>cliPays(c).reduce((t,p)=>t+num(p.egp),0)), C('docs','Documents','num',c=>list(c.docs).length), C('created','Added on','date',c=>(c.createdAt||'').slice(0,10))],
     def:['name','mobile','nationality','deals','units','value','docs']}
 };
 const RP_PRESETS = [
@@ -638,18 +655,20 @@ const RP_PRESETS = [
   ['Achievement by salesperson', () => ({src:'people', prole:'sales'})],
   ['Achievement by manager', () => ({src:'people', prole:'manager'})],
   ['Late contracts', () => ({src:'contracts', late:true})],
+  ['Collections this month', () => ({src:'payments', from:todayISO().slice(0,8)+'01', to:todayISO(), group:'project'})],
   ['Client list', () => ({src:'clients'})]
 ];
-const rpBlank = src => ({src, title:'', dateField:'reservation', from:'', to:'', project:'', statuses:[], sales:'', manager:'', director:'', broker:'', role:'', el:'', prole:'sales', late:false, q:'', cols:[...RSRC[src].def], group:'', sort:'', dir:'desc'});
+const rpBlank = src => ({src, title:'', dateField:'reservation', from:'', to:'', project:'', statuses:[], sales:'', manager:'', director:'', broker:'', role:'', el:'', prole:'sales', late:false, q:'', pkind:'', cols:[...RSRC[src].def], group:'', sort:'', dir:'desc'});
 const rpCols = src => RSRC[src].cols.filter(c => c.need!=='client' || can('clients_view'));
 const rpSrcs = () => Object.keys(RSRC).filter(k => can(RSRC[k].perm));
 function rpCfg(){ if (!S.rp) { const s = rpSrcs()[0] || 'deals'; S.rp = {id:'', name:'', cfg:rpBlank(s)}; } return S.rp.cfg; }
-function rpData(cfg){
-  const src = RSRC[cfg.src], ok = d => { const x = dateOf(d, cfg.dateField);
+const rpDealOk = cfg => d => { const x = dateOf(d, cfg.dateField);
     if ((cfg.from||cfg.to) && !x) return false; if (cfg.from && x < cfg.from) return false; if (cfg.to && x > cfg.to) return false;
     if (cfg.project && d.project!==cfg.project) return false; if (cfg.statuses.length && !cfg.statuses.includes(d.status)) return false;
     if (cfg.sales && !list(d.sales).includes(cfg.sales)) return false; if (cfg.manager && !list(d.managers).includes(cfg.manager)) return false;
     if (cfg.director && !list(d.directors).includes(cfg.director)) return false; if (cfg.broker && (d.broker||d.channel||'')!==cfg.broker) return false; return true; };
+function rpData(cfg){
+  const src = RSRC[cfg.src], ok = rpDealOk(cfg);
   const avail = rpCols(cfg.src), cols = cfg.cols.map(k => avail.find(c=>c.k===k)).filter(Boolean);
   let rows = src.rows(cfg, ok).map(r => ({r, v: Object.fromEntries(avail.map(c => [c.k, RV(c.g(r))]))}));
   const sc = cfg.sort && avail.find(c=>c.k===cfg.sort), dir = cfg.dir==='asc' ? 1 : -1;
@@ -663,7 +682,7 @@ function rpData(cfg){
   return {cols, rows, groups, gc, total: sumOf(rows), sumOf};
 }
 const rpFilterText = cfg => { const s = RSRC[cfg.src], p = [];
-  if (cfg.from || cfg.to) p.push(`${cfg.dateField==='contract'?'Contract':'Reservation'} date ${cfg.from?fd(cfg.from):'start'} – ${cfg.to?fd(cfg.to):'today'}`);
+  if (cfg.from || cfg.to) p.push(`${cfg.src==='payments'?'Payment':cfg.dateField==='contract'?'Contract':'Reservation'} date ${cfg.from?fd(cfg.from):'start'} – ${cfg.to?fd(cfg.to):'today'}`);
   if (cfg.project) p.push(cfg.project); if (cfg.statuses.length) p.push(cfg.statuses.join(', '));
   for (const k of ['sales','manager','director','broker']) if (cfg[k]) p.push(cfg[k]);
   if (cfg.src==='commissions') { if (cfg.role) p.push(ROLES[cfg.role]+'s'); if (cfg.el) p.push({ok:'Eligible only',no:'Not eligible yet',out:'Not fully paid',payable:'Eligible and not fully paid'}[cfg.el]); }
@@ -700,7 +719,8 @@ function reportsView(){
        <label style="flex:1;min-width:220px">Title<input id="rp_title" value="${esc(cfg.title)}" placeholder="${esc(RSRC[cfg.src].label+' report')}"></label></div>
      <div class="rsh">Filters</div>
      <div class="rrow">
-       ${deal?`<label>Date<select id="rp_df"><option value="reservation">Reservation date</option><option value="contract" ${cfg.dateField==='contract'?'selected':''}>Contract date</option></select></label>
+       ${cfg.src==='payments'?`<label>Kind<select id="rp_pkind"><option value="">Payments &amp; refunds</option><option value="pay" ${cfg.pkind==='pay'?'selected':''}>Payments only</option><option value="refund" ${cfg.pkind==='refund'?'selected':''}>Refunds only</option></select></label>`:''}
+       ${deal?`${cfg.src==='payments'?'<span class="small mute" style="align-self:center">Payment date:</span>':''}<label ${cfg.src==='payments'?'style="display:none"':''}>Date<select id="rp_df"><option value="reservation">Reservation date</option><option value="contract" ${cfg.dateField==='contract'?'selected':''}>Contract date</option></select></label>
        <label>From<input type="date" id="rp_from" value="${esc(cfg.from)}"></label><label>To<input type="date" id="rp_to" value="${esc(cfg.to)}"></label>
        <label>Project<select id="rp_proj">${opts(projects(),cfg.project,'All projects')}</select></label>
        <label>Salesperson<select id="rp_sales">${people('sales')}</select></label><label>Manager<select id="rp_manager">${people('manager')}</select></label><label>Director<select id="rp_director">${people('director')}</select></label>
@@ -732,7 +752,7 @@ function bindReports(){
   $('#rpSales').onclick = reportOpen;
   $('#rp_src').onchange = e => { S.rp = {id:'', name:'', cfg:rpBlank(e.target.value)}; render(); };
   $('#rp_title').onchange = e => { cfg.title = e.target.value.trim(); render(); };
-  for (const [id, k] of [['rp_df','dateField'],['rp_from','from'],['rp_to','to'],['rp_proj','project'],['rp_sales','sales'],['rp_manager','manager'],['rp_director','director'],['rp_broker','broker'],['rp_role','role'],['rp_el','el'],['rp_prole','prole'],['rp_q','q'],['rp_group','group'],['rp_sort','sort'],['rp_dir','dir']])
+  for (const [id, k] of [['rp_df','dateField'],['rp_from','from'],['rp_to','to'],['rp_proj','project'],['rp_sales','sales'],['rp_manager','manager'],['rp_director','director'],['rp_broker','broker'],['rp_role','role'],['rp_el','el'],['rp_prole','prole'],['rp_q','q'],['rp_pkind','pkind'],['rp_group','group'],['rp_sort','sort'],['rp_dir','dir']])
     { const e = $('#'+id); if (e) e.onchange = () => set(k, e.value); }
   const late = $('#rp_late'); if (late) late.onchange = () => set('late', late.checked);
   document.querySelectorAll('.rp_st').forEach(c => c.onchange = () => set('statuses', [...document.querySelectorAll('.rp_st:checked')].map(x=>x.value)));
@@ -912,7 +932,8 @@ function dealForm(d){
       <label>Status<select id="d_status">${opts(STATUSES,d.status)}</select></label>
       <label>Reservation date<input id="d_res" type="date" value="${esc(d.reservation_date)}"></label>
       <label>Contract date<input id="d_con" type="date" value="${esc(d.contract_date)}"></label>
-      <label>Paid amount (reservation)<input id="d_paidamt" value="${esc(d.paid_amount)}"></label>
+      <label>Paid (from payments)<input id="d_paidamt" readonly value="${d.id ? (paidOf(d)===null ? '' : fm(paidOf(d))+' EGP'+(num(d.selling_price)&&paidOf(d)?' · '+(paidOf(d)/num(d.selling_price)*100).toFixed(1)+'%':'')) : ''}" placeholder="Record payments below" style="background:var(--soft)"></label>
+      ${String(d.paid_amount||'').trim()?`<label>Old paid amount (reference)<input readonly value="${esc(d.paid_amount)}" style="background:var(--soft)"></label>`:''}
       <label>Down payment (EGP)<input id="d_down" inputmode="decimal" value="${d.down_payment?fm(d.down_payment):''}"></label>
       <label>No. of installments<input id="d_inst" inputmode="numeric" value="${esc(d.installments)}"></label>
       <label>Installment value (EGP)<input id="d_instv" inputmode="decimal" value="${d.installment_value?fm(d.installment_value):''}"></label>
@@ -939,13 +960,14 @@ function dealForm(d){
     <div class="foot wide"><button class="btn pri" type="submit">Save deal</button><button class="btn amb" type="button" id="dPrint">Print reservation</button>
       ${d.id?'<button class="btn dng" type="button" id="dDel">Delete deal</button><span id="dDelC"></span>':''}</div>
   </form>
-  <div class="card" id="ctBox" style="margin-top:16px;display:none"></div>`;
+  <div class="card" id="ctBox" style="margin-top:16px;display:none"></div>
+  <div class="card" id="dPayBox" style="margin-top:16px"></div>`;
   $('#drawer').classList.add('open');
   const read = () => {
     const v = id => $('#'+id).value.trim();
     return {...d, project:v('d_project'), unit:v('d_unit'), building:v('d_building'), floor:v('d_floor'), bua:v('d_bua'), plan:v('d_plan'),
       list_price:num(v('d_list'))||null, selling_price:num(v('d_sell'))||null, discount_reason:v('d_dr'), status:v('d_status'),
-      reservation_date:v('d_res'), contract_date:v('d_con'), paid_amount:v('d_paidamt'), down_payment:num(v('d_down'))||null, installments:v('d_inst'), installment_value:num(v('d_instv'))||null, client:v('d_client'), mobile:v('d_mobile'),
+      reservation_date:v('d_res'), contract_date:v('d_con'), paid_amount:d.paid_amount??'', down_payment:num(v('d_down'))||null, installments:v('d_inst'), installment_value:num(v('d_instv'))||null, client:v('d_client'), mobile:v('d_mobile'),
       channel:v('d_channel'), broker:v('d_broker'), broker_com:v('d_bcom')===''?0:num(v('d_bcom'))/100, broker_inc:v('d_binc')===''?0:num(v('d_binc'))/100, broker_tax:v('d_btax'),
       sales:[v('d_s1'),v('d_s2')].filter(Boolean), managers:[v('d_m1'),v('d_m2')].filter(Boolean), directors:[v('d_r1'),v('d_r2')].filter(Boolean), note:v('d_note')};
   };
@@ -978,7 +1000,7 @@ function dealForm(d){
   $('#d_s1').addEventListener('change', () => { const p=S.people.find(p=>p.name===$('#d_s1').value); if(p&&p.manager&&!$('#d_m1').value){ $('#d_m1').value=p.manager; const m=S.people.find(q=>q.name===p.manager); if(m&&m.director&&!$('#d_r1').value) $('#d_r1').value=m.director; } calc(); });
   $('#d_broker').addEventListener('change', () => { const b=S.brokers.find(b=>b.name===$('#d_broker').value); if(b){ if($('#d_bcom').value==='') $('#d_bcom').value=(num(b.com)*100); if($('#d_binc').value==='') $('#d_binc').value=(num(b.inc)*100); if(b.channel) $('#d_channel').value=b.channel; calc(); } });
   $('#d_status').addEventListener('change', () => { if(EARNED.includes($('#d_status').value) && !$('#d_con').value) $('#d_con').value=new Date().toISOString().slice(0,10); calc(); contractBox(d); });
-  contractBox(d);
+  contractBox(d); dealPaySection(d);
   $('#dClose').onclick = closeDrawer;
   $('#dPrint').onclick = () => { const x = read(), g = id => ($('#'+id)?.value||'').trim(); x._newcli = {name:x.client, mobile:x.mobile, national_id:g('n_nid'), address:g('n_addr'), email:g('n_email')}; x._partners = readPartners(); x.partners = x._partners.map(p=>p.name); if (!x.unit) return toast('Add the unit code first.'); reservationView(x, d); };
   $('#dForm').onsubmit = async e => { e.preventDefault(); const x = read();
@@ -1091,6 +1113,141 @@ function payForm(btn){
     if (a > l.out + 1) return toast(`That's more than the ${fm(l.out)} EGP left`);
     const pays = [...l.pays.filter(p=>!p.legacy), ...(l.pays.find(p=>p.legacy)?[{amt:l.due, at:l.pays[0].at}]:[]), {amt:a, at:$('#py_date').value||todayISO(), by:meName(), early:!l.ok}];
     if (await savePayouts(l.deal.id, l.key, pays, true)) toast(`Payment of ${fm(a)} EGP saved`); };
+}
+
+/* ---------- client payments ---------- */
+const PAY_TYPES = ['EOI','Reservation deposit','Down payment','Installment','Maintenance deposit','Opening balance','Other'];
+const PAY_METHODS = ['Cash','Cheque','Bank transfer','Card / POS','InstaPay','Other'];
+const CURS = ['EGP','USD','EUR'];
+const payConverted = () => !!(S.paySet && S.paySet.convertedAt);
+let PIX = {ref:null, by:{}, cli:{}};
+const payIdx = () => { if (PIX.ref !== S.payments) { const by = {}, cli = {}; for (const p of S.payments||[]) { if (p.deal_id) (by[p.deal_id] = by[p.deal_id]||[]).push(p); const ck = p.client_id || ('name:'+(p.client_name||'')); (cli[ck] = cli[ck]||[]).push(p); } PIX = {ref:S.payments, by, cli}; } return PIX; };
+const byDate = (a,b) => (a.date||'').localeCompare(b.date||'') || (a.createdAt||'').localeCompare(b.createdAt||'');
+const paysOf = d => (payIdx().by[d.id]||[]).slice().sort(byDate);
+const usesLedger = d => (payIdx().by[d.id]||[]).length > 0 || payConverted();
+function paidOf(d){ const L = payIdx().by[d.id]; if (L && L.length) return L.reduce((t,p)=>t+num(p.egp),0); if (payConverted() || !String(d.paid_amount??'').trim()) return 0; return parseAmt(d.paid_amount); }
+const paidText = d => { const v = paidOf(d); return v===null ? String(d.paid_amount||'').trim() : v ? fm(v) : ''; };
+const cliPays = c => { const ix = payIdx(), ids = new Set(dealsOf(c).map(d=>d.id)), seen = new Set(), out = [];
+  for (const p of [...(ix.cli[c.id]||[]), ...(ix.cli['name:'+c.name]||[]), ...[...ids].flatMap(i => ix.by[i]||[])]) if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
+  return out.sort(byDate); };
+const unitLabel = d => d ? `${d.building?d.building+' ':''}${d.unit}` : 'Not assigned yet';
+const payAmtTxt = p => `${num(p.egp)<0?'−':''}${fm(Math.abs(num(p.amount)))} ${p.currency||'EGP'}`;
+function payRows(L, withUnit){
+  if (!L.length) return '<p class="small mute" style="margin:6px 2px">No payments recorded yet.</p>';
+  return `<div class="scroll"><table><thead><tr><th>Date</th>${withUnit?'<th>Unit</th>':''}<th>Type</th><th>Method</th><th class="r">Amount</th><th class="r">EGP</th><th>Receipt</th><th>Recorded by</th><th></th></tr></thead><tbody>
+  ${L.map(p => { const d = p.deal_id && S.deals.find(x=>x.id===p.deal_id);
+    return `<tr><td>${fd(p.date)}</td>${withUnit?`<td>${p.deal_id?`<b>${esc(unitLabel(d))}</b>`:`<span style="color:#8a5a00">Not assigned</span>${S.deals.length?` <select class="payAssign" data-id="${esc(p.id)}" aria-label="Assign to unit" style="font-size:12px;padding:2px 4px"><option value="">Assign to…</option>${(p._units||[]).map(u=>`<option value="${esc(u.id)}">${esc(unitLabel(u))}</option>`).join('')}</select>`:''}`}</td>`:''}
+      <td>${p.kind==='refund'?'<span style="color:var(--bad);font-weight:600">Refund</span>':esc(p.type)}</td><td class="small">${esc(p.method||'')}${p.bank?' · '+esc(p.bank):''}${p.ref?`<br><span class="mute">${esc(p.ref)}</span>`:''}</td>
+      <td class="r">${payAmtTxt(p)}${(p.currency||'EGP')!=='EGP'?`<div class="small mute">@ ${+num(p.rate).toFixed(4)}</div>`:''}</td><td class="r"><b style="color:${num(p.egp)<0?'var(--bad)':'inherit'}">${num(p.egp)<0?'−':''}${fm(Math.abs(num(p.egp)))}</b></td>
+      <td class="small">${(p.files||[]).map(f=>`<a class="assetlink" data-asset="${esc(f.id)}" data-name="${esc(f.name)}" href="/_blob/${encodeURIComponent(f.id)}" target="_blank" rel="noopener">${esc(f.name.length>18?f.name.slice(0,16)+'…':f.name)}</a>`).join('<br>')}</td>
+      <td class="small mute">${esc(p.byName||p.by||'')}</td><td><button class="lnk2 payEdit" data-id="${esc(p.id)}" type="button">Edit</button></td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function bindPayRows(root, reopen){
+  root.querySelectorAll('.payEdit').forEach(b => b.onclick = () => { const p = (S.payments||[]).find(x=>x.id===b.dataset.id); if (p) payModal({pay:p, after:reopen}); });
+  root.querySelectorAll('.payAssign').forEach(s => s.onchange = async () => { if (!s.value) return; const p = (S.payments||[]).find(x=>x.id===s.dataset.id); if (!p) return;
+    const {id, _units, ...body} = p; if (await save('payments/'+id, {...body, deal_id:s.value, updatedAt:new Date().toISOString(), assignedBy:meName()})) { toast('Payment assigned to the unit'); reopen && reopen(); } });
+}
+function payModal(o){
+  const p = o.pay || {}, edit = !!p.id;
+  const cli = o.client || (p.client_id && S.clients.find(c=>c.id===p.client_id)) || (o.deal && clientOf(o.deal)) || null;
+  const cname = cli ? cli.name : (p.client_name || (o.deal && o.deal.client) || '');
+  const units = cli ? dealsOf(cli) : S.deals.filter(d => (d.client||'').trim()===cname.trim());
+  const dealId = edit ? (p.deal_id||'') : (o.deal ? o.deal.id : (units.filter(d=>d.status!=='Cancelled').length===1 ? units.find(d=>d.status!=='Cancelled').id : ''));
+  let m = $('#payModal'); if (!m) { m = document.createElement('div'); m.id = 'payModal'; document.body.appendChild(m); }
+  const sel = (id, arr, v) => `<select id="${id}">${arr.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+  m.innerHTML = `<div class="pmbox" role="dialog" aria-modal="true" aria-label="Payment"><div class="bar" style="margin-bottom:10px"><h2 style="margin:0">${edit?'Edit payment':'Make payment'} · ${esc(cname||'—')}</h2><button class="btn" id="pm_x" type="button">Close</button></div>
+   <form class="form" id="pmForm" autocomplete="off" style="grid-template-columns:repeat(3,1fr)">
+    <label class="wide">Unit<select id="pm_deal"><option value="">Not assigned yet (e.g. EOI before choosing a unit)</option>${units.map(d=>`<option value="${esc(d.id)}" ${d.id===dealId?'selected':''}>${esc(unitLabel(d))} · ${esc(d.project||'')} · ${esc(d.status)} · ${fm(num(d.selling_price))} EGP</option>`).join('')}</select></label>
+    <label>Kind<select id="pm_kind"><option value="payment">Payment received</option><option value="refund" ${p.kind==='refund'?'selected':''}>Refund to client</option></select></label>
+    <label>Type${sel('pm_type', PAY_TYPES, p.type || (units.length ? 'Down payment' : 'EOI'))}</label>
+    <label>Date<input type="date" id="pm_date" value="${esc(p.date||todayISO())}" required></label>
+    <label>Amount<input id="pm_amt" inputmode="decimal" value="${p.amount!=null?num(p.amount):''}" required></label>
+    <label>Currency${sel('pm_cur', CURS, p.currency||'EGP')}</label>
+    <label id="pm_rate_l">Exchange rate (EGP)<input id="pm_rate" inputmode="decimal" value="${p.rate&&p.currency!=='EGP'?num(p.rate):''}"></label>
+    <label>Method${sel('pm_meth', PAY_METHODS, p.method||'Bank transfer')}</label>
+    <label>Bank<input id="pm_bank" value="${esc(p.bank||'')}"></label>
+    <label>Reference (cheque / transfer no.)<input id="pm_ref" value="${esc(p.ref||'')}"></label>
+    <label class="wide">Notes<input id="pm_notes" value="${esc(p.notes||'')}"></label>
+    ${S.assets?`<label class="wide">Receipt / cheque photo<input type="file" id="pm_files" multiple accept="application/pdf,image/png,image/jpeg,image/webp"></label>`:''}
+    ${(p.files||[]).length?`<div class="wide small">Attached: ${(p.files||[]).map((f,i)=>`<span class="pill">${esc(f.name)} <button type="button" class="lnk pmFileDel" data-i="${i}" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join(' ')}</div>`:''}
+    <div class="wide" id="pm_eq" style="font-size:15px"></div>
+    <div class="foot wide" style="position:static"><button class="btn pri" type="submit" id="pm_save">${edit?'Save changes':'Save payment'}</button>${edit?'<button class="btn dng payDelBtn" type="button" id="pm_del">Delete payment</button>':''}<span class="small mute" id="pm_msg"></span></div>
+   </form></div>`;
+  m.style.display = 'grid'; gate();
+  const close = () => { m.style.display = 'none'; m.innerHTML = ''; };
+  $('#pm_x').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  let keepFiles = [...(p.files||[])];
+  document.querySelectorAll('.pmFileDel').forEach(b => b.onclick = () => { keepFiles.splice(+b.dataset.i,1); b.closest('.pill').remove(); });
+  const eq = () => { const cur = $('#pm_cur').value, a = num($('#pm_amt').value), r = cur==='EGP' ? 1 : num($('#pm_rate').value), dl = S.deals.find(x=>x.id===$('#pm_deal').value);
+    $('#pm_rate_l').style.display = cur==='EGP' ? 'none' : '';
+    const egp = a*r*($('#pm_kind').value==='refund'?-1:1), before = dl ? (paidOf(dl)||0) - (edit && p.deal_id===dl.id ? num(p.egp) : 0) : 0, sp = dl ? num(dl.selling_price) : 0;
+    $('#pm_eq').innerHTML = a ? `<b>${egp<0?'−':''}${fm(Math.abs(egp))} EGP</b>${cur!=='EGP'&&!r?' <span style="color:var(--bad)">– enter the exchange rate</span>':''}${dl&&sp?` <span class="small mute">· unit total after this: ${fm(before+egp)} EGP = ${((before+egp)/sp*100).toFixed(1)}% of the selling price</span>`:''}` : ''; };
+  ['pm_amt','pm_cur','pm_rate','pm_deal','pm_kind'].forEach(id => $('#'+id).oninput = $('#'+id).onchange = eq); eq();
+  $('#pmForm').onsubmit = async e => { e.preventDefault(); const cur = $('#pm_cur').value, a = num($('#pm_amt').value), r = cur==='EGP' ? 1 : num($('#pm_rate').value);
+    if (!(a > 0)) return toast('Enter the amount'); if (!(r > 0)) return toast('Enter the exchange rate');
+    const btn = $('#pm_save'); btn.disabled = true; const msg = t => $('#pm_msg').textContent = t;
+    const files = [...keepFiles], inp = $('#pm_files');
+    for (const file of (inp ? [...inp.files] : [])) { msg(`Uploading ${file.name}…`);
+      const type = file.type || (/\.pdf$/i.test(file.name)?'application/pdf':/\.png$/i.test(file.name)?'image/png':/\.jpe?g$/i.test(file.name)?'image/jpeg':'');
+      try { const u = await S.assets.upload(file, type?{type}:undefined); files.push({id:u.id, name:file.name, type:u.contentType, size:u.sizeBytes}); }
+      catch(x){ toast(file.name+': '+({too_large:'over 20 MB',unsupported_type:'only PDF or photos'}[x.code]||'upload failed')); } }
+    for (const f of (p.files||[])) if (!files.find(x=>x.id===f.id)) { try { await S.assets.delete(f.id); } catch(x){} }
+    const kind = $('#pm_kind').value, id = p.id || ('P'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));
+    const {id:_, _units, ...old} = p;
+    const rec = {...old, client_id: cli ? cli.id : (p.client_id||''), client_name: cname, deal_id: $('#pm_deal').value, kind, type: $('#pm_type').value, date: $('#pm_date').value,
+      amount: a, currency: cur, rate: r, egp: Math.round(a*r*100)/100*(kind==='refund'?-1:1), method: $('#pm_meth').value, bank: $('#pm_bank').value.trim(), ref: $('#pm_ref').value.trim(),
+      notes: $('#pm_notes').value.trim(), files, ...(edit ? {updatedAt:new Date().toISOString(), updatedBy:meName()} : {by: S.me?S.me.email:'', byName: meName(), createdAt: new Date().toISOString()})};
+    if (await save('payments/'+id, rec)) { toast(edit ? 'Payment updated' : `Payment of ${fm(Math.abs(rec.egp))} EGP saved`); close(); o.after && o.after(); } else btn.disabled = false; };
+  const del_ = $('#pm_del'); if (del_) del_.onclick = async () => { if (!del_.dataset.sure) { del_.dataset.sure = 1; del_.textContent = 'Delete for good?'; return; }
+    for (const f of (p.files||[])) { try { await S.assets.delete(f.id); } catch(x){} }
+    if (await del('payments/'+p.id)) { toast('Payment deleted'); close(); o.after && o.after(); } };
+}
+function clientPaySection(c){
+  const L = cliPays(c), ds = dealsOf(c), units = ds.filter(d=>d.status!=='Cancelled');
+  L.forEach(p => p._units = units);
+  const un = L.filter(p=>!p.deal_id).reduce((t,p)=>t+num(p.egp),0);
+  return `<div class="card" style="margin-top:16px" id="cliPays"><div class="bar" style="margin-bottom:8px"><h3>Payments</h3><button class="btn amb payNew" type="button" id="cPayNew">Make payment</button></div>
+   ${ds.length||un?`<div class="scroll"><table><thead><tr><th>Unit</th><th>Status</th><th class="r">Selling price</th><th class="r">Paid (EGP)</th><th>Paid %</th></tr></thead><tbody>
+   ${ds.map(d=>{ const v = paidOf(d), sp = num(d.selling_price); return `<tr><td><b>${esc(unitLabel(d))}</b> <span class="small mute">${esc(d.project||'')}</span></td><td>${esc(d.status)}</td><td class="r">${fm(sp)}</td>
+     <td class="r">${v===null?`<span class="small" style="color:#8a5a00">old: "${esc(d.paid_amount)}"</span>`:`<b>${fm(v)}</b>`}</td><td>${v!==null&&sp?pctBar(Math.max(0,v/sp)):''}</td></tr>`; }).join('')}
+   ${un?`<tr><td colspan="3"><span style="color:#8a5a00">Not assigned to a unit yet</span></td><td class="r"><b>${fm(un)}</b></td><td></td></tr>`:''}</tbody></table></div>`:''}
+   ${payRows(L, true)}</div>`;
+}
+function dealPaySection(d){
+  const box = $('#dPayBox'); if (!box) return;
+  if (!d.id) { box.innerHTML = '<h3>Payments</h3><p class="small mute">Save the deal first, then record its payments here.</p>'; return; }
+  const L = paysOf(d), v = paidOf(d), sp = num(d.selling_price);
+  box.innerHTML = `<div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">Payments</h3><span class="small mute">${v===null?`Old paid amount "${esc(d.paid_amount)}" isn't an EGP number – record the payments here`:`Paid <b>${fm(v)}</b> EGP${sp?` · ${(v/sp*100).toFixed(1)}% of the selling price`:''}`}</span></div><button class="btn amb payNew" type="button" id="dPayNew">Make payment</button></div>${payRows(L, false)}`;
+  $('#dPayNew').onclick = () => payModal({deal:d, after:() => dealPaySection(S.deals.find(x=>x.id===d.id)||d)});
+  bindPayRows(box, () => dealPaySection(S.deals.find(x=>x.id===d.id)||d)); gate();
+}
+function payConvertCard(){
+  if (!(can('policy') && can('payments_add'))) return '';
+  const ix = payIdx().by, todo = S.deals.filter(d => !(ix[d.id]||[]).length);
+  const nums = todo.filter(d => { const v = parseAmt(d.paid_amount); return v !== null && v > 0; });
+  const review = todo.filter(d => d.status!=='Cancelled' && String(d.paid_amount||'').trim() && parseAmt(d.paid_amount) === null);
+  return `<div class="card" style="max-width:820px;margin-top:16px"><h3>Client payments</h3>
+   ${payConverted() ? `<p class="small" style="margin-top:0">Old paid amounts were converted on <b>${fd(S.paySet.convertedAt.slice(0,10))}</b> by ${esc(S.paySet.by||'')} (${plural(S.paySet.count||0,'deal')}). Paid amounts now come only from recorded payments.</p>`
+   : `<p class="small mute" style="margin-top:0">Paid amounts will come from the payments you record. The old "Paid amount" text on each deal stays visible for reference.</p>
+     <p class="small"><b>${plural(nums.length,'deal')}</b> have a number in the old paid amount – each becomes one <b>Opening balance</b> payment of the same amount, dated on the reservation date, so totals and commission stay the same.<br>
+     <b>${plural(review.length,'deal')}</b> have text that isn't an EGP number (like EOI or EUR) – they are listed below so you can record their real payments.</p>
+     <p class="small mute">Download a backup first (below).</p><button class="btn pri" id="payConv" type="button">Convert old paid amounts</button> <span class="small" id="payConvMsg"></span>`}
+   ${review.length?`<h3 style="margin:16px 0 6px;font-size:14px">Needs review · ${review.length}</h3><div class="scroll"><table><thead><tr><th>Unit</th><th>Client</th><th>Status</th><th>Old paid amount</th><th></th></tr></thead><tbody>
+     ${review.map(d=>`<tr><td><b>${esc(unitLabel(d))}</b></td><td>${esc(nameOf(d))}</td><td>${esc(d.status)}</td><td><span class="pill">${esc(d.paid_amount)}</span></td><td><button class="btn payNew payRev" data-id="${esc(d.id)}" type="button" style="min-height:30px;font-size:12.5px">Record payment</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
+}
+function bindPayConvert(){
+  document.querySelectorAll('.payRev').forEach(b => b.onclick = () => { const d = S.deals.find(x=>x.id===b.dataset.id); if (d) payModal({deal:d, after:render}); });
+  const btn = $('#payConv'); if (!btn) return;
+  btn.onclick = async () => { if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Sure? Convert now'; return; }
+    btn.disabled = true; const ix = payIdx().by, msg = t => $('#payConvMsg').textContent = t;
+    const nums = S.deals.filter(d => !(ix[d.id]||[]).length).map(d => [d, parseAmt(d.paid_amount)]).filter(([,v]) => v !== null && v > 0);
+    let n = 0;
+    for (const [d, v] of nums) { msg(`Converting ${++n}/${nums.length}…`); const c = clientOf(d);
+      const ok = await save('payments/P'+Date.now().toString(36)+n, {client_id:c?c.id:(d.client_id||''), client_name:c?c.name:(d.client||''), deal_id:d.id, kind:'payment', type:'Opening balance', date:d.reservation_date||d.contract_date||todayISO(),
+        amount:v, currency:'EGP', rate:1, egp:v, method:'Other', bank:'', ref:'', notes:`Converted from the old paid amount "${String(d.paid_amount).trim()}"`, files:[], by:S.me?S.me.email:'', byName:meName(), createdAt:new Date().toISOString()});
+      if (!ok) { btn.disabled = false; return msg('Stopped – nothing after this point was converted. Press again to continue.'); } }
+    if (await save('settings/payments', {convertedAt:new Date().toISOString(), by:meName(), count:nums.length})) toast(`${plural(nums.length,'deal')} converted to payments`); };
 }
 
 /* ---------- payment request (طلب صرف) for broker companies ---------- */
@@ -1255,7 +1412,7 @@ async function drawReservation(x){
   F(join('mobile'), 272, 467, 199.1); F(join('national_id'), 215, 429, 221.8); F(join('email'), 76, 416, 244.5);
   F(x.project, 76, 483, 299.2); F(x.building, 272, 475, 321.9);
   F(AR_FLOOR[String(x.floor||'').trim().toLowerCase()] || x.floor, 75, 230, 321.9); F(x.unit, 76, 471, 344.5);
-  const paid = String(x.paid_amount||'').trim();
+  const paid = paidText(x);
   F(paid, 222, 466, 399.2); T('✓', paid ? 128.5 : 82, 401.5, {size:13, w:700});
   const sp = num(x.selling_price), bua = num(x.bua);
   if (sp && bua) F(fm(sp/bua), 221, 477, 421.9); if (sp) F(fm(sp), 74, 138, 421.9);
@@ -1331,6 +1488,7 @@ function clientForm(c){
     ${(c.docs||[]).length?`<div class="scroll"><table><thead><tr><th>Type</th><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr></thead><tbody>
     ${c.docs.map((x,i)=>`<tr><td><span class="pill">${esc(x.kind)}</span></td><td><a class="assetlink" data-asset="${esc(x.id)}" data-name="${esc(x.name)}" href="/_blob/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${esc(x.name)}</a></td><td>${fsize(x.size||0)}</td><td>${fd((x.at||'').slice(0,10))}</td><td class="r">${S.assets?`<button class="btn dng docDel" type="button" data-i="${i}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small mute">No documents yet – upload the ID copy, the signed reservation form and any exception request.</p>'}
   </div>
+  ${c.id ? clientPaySection(c) : ''}
   <div class="card" style="margin-top:16px"><h3>Deals</h3>${ds.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Building · Unit</th><th>Status</th><th>Salesperson</th><th class="r">Selling price</th></tr></thead><tbody>
     ${ds.map(d=>`<tr class="click cdeal" data-id="${esc(d.id)}"><td>${fd(d.reservation_date||d.contract_date)}</td><td>${d.building?`<span class="mute">${esc(d.building)}</span> `:''}<b>${esc(d.unit)}</b></td><td><span class="pill"><i style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</span></td><td>${esc(list(d.sales).join(' / '))}</td><td class="r">${fm(d.selling_price)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small mute">No deals yet. Pick this client by name in a deal form to link it.</p>'}
     <button class="btn" id="cNewDeal" style="margin-top:10px">+ New deal for this client</button></div>`:''}`;
@@ -1348,6 +1506,8 @@ function clientForm(c){
   if (!c.id) return;
   $('#cNewDeal').onclick = () => dealForm({status:'Hold',project:projects()[0]||'',channel:'Indirect',sales:[],managers:[],directors:[],reservation_date:new Date().toISOString().slice(0,10),client:cur().name,mobile:cur().mobile,client_id:c.id});
   document.querySelectorAll('.cdeal').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
+  { const again = () => { const x = S.clients.find(o=>o.id===c.id); if (x && $('#cForm')) clientForm(x); };
+    $('#cPayNew').onclick = () => payModal({client:cur(), after:again}); bindPayRows($('#cliPays'), again); }
   $('#cDel').onclick = () => { const n = dealsOf(cur()).length;
     if (n) { $('#cDelC').innerHTML = ` <span class="small">This client has ${n} deal${n>1?'s':''}. Move or delete them first.</span>`; return; }
     $('#cDelC').innerHTML = ' <span class="small">Delete this client and their documents for good?</span> <button class="btn dng" type="button" id="cDelY">Yes, delete</button>';
@@ -1475,6 +1635,7 @@ function policyView(){
   </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>
   <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
   <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
+  ${payConvertCard()}
   <div class="card" style="max-width:820px;margin-top:16px"><h3>Backup &amp; restore</h3>
   <p class="small mute">A backup is one file with every deal, client (with their documents), team member, broker and the policy. Use it to keep a copy or to move the system to another place.</p>
   <div class="bar" style="margin-bottom:0"><button class="btn" id="bkOut">Download full backup</button>
@@ -1491,8 +1652,8 @@ function bindBackup(){
   $('#bkOut').onclick = async () => {
     const strip = a => a.map(({id,...d}) => ({id, data:d}));
     const out = {app:'ARX Sales Operations', version:1, exportedAt:new Date().toISOString(),
-      deals:strip(S.deals), people:strip(S.people), brokers:strip(S.brokers), clients:strip(S.clients), policy:S.policy, files:{}};
-    const ids = S.clients.flatMap(c => (c.docs||[]).map(x => x.id)); let n = 0;
+      deals:strip(S.deals), people:strip(S.people), brokers:strip(S.brokers), clients:strip(S.clients), payments:strip((S.payments||[]).map(({_units,...p})=>p)), paySet:S.paySet||null, policy:S.policy, files:{}};
+    const ids = [...S.clients.flatMap(c => (c.docs||[]).map(x => x.id)), ...(S.payments||[]).flatMap(p => (p.files||[]).map(x => x.id))]; let n = 0;
     for (const id of ids) { msg(`Packing documents ${++n}/${ids.length}…`); try { out.files[id] = await toB64(await readAsset(id)); } catch(e) { msg(`Could not read one document (${id}) – it is left out.`); } }
     msg('');
     if (!S.dl) return toast('Downloads aren\'t available here.');
@@ -1508,13 +1669,15 @@ function bindBackup(){
         const map = {}; const fids = Object.keys(B.files||{}); let n = 0;
         if (fids.length && !S.assets) throw new Error('Uploading documents needs editor access.');
         for (const id of fids) { msg(`Uploading documents ${++n}/${fids.length}…`);
-          const meta = B.clients.flatMap(c => c.data.docs||[]).find(x => x.id===id) || {};
+          const meta = [...B.clients.flatMap(c => c.data.docs||[]), ...(B.payments||[]).flatMap(p => p.data.files||[])].find(x => x.id===id) || {};
           const r = await S.assets.upload(fromB64(B.files[id], meta.type||'application/octet-stream'), meta.type?{type:meta.type}:undefined); map[id] = r.id; }
-        const all = [...B.people.map(x=>['people',x]), ...B.brokers.map(x=>['brokers',x]), ...B.clients.map(x=>['clients',x]), ...B.deals.map(x=>['deals',x])];
+        const all = [...B.people.map(x=>['people',x]), ...B.brokers.map(x=>['brokers',x]), ...B.clients.map(x=>['clients',x]), ...B.deals.map(x=>['deals',x]), ...(B.payments||[]).map(x=>['payments',x])];
         n = 0; for (const [col,{id,data}] of all) { msg(`Saving records ${++n}/${all.length}…`);
+          if (col==='payments') data.files = (data.files||[]).filter(x => map[x.id] || !fids.length).map(x => ({...x, id: map[x.id] || x.id}));
           if (col==='clients') data.docs = (data.docs||[]).filter(x => map[x.id] || !fids.length).map(x => ({...x, id: map[x.id] || x.id}));
           await S.db.doc(col+'/'+id).set(data); }
         if (B.policy) await S.db.doc('settings/policy').set(B.policy);
+        if (B.paySet) await S.db.doc('settings/payments').set(B.paySet);
         msg('Restore finished.'); toast('Backup restored');
       } catch(e) { msg('Restore stopped: ' + (e.message || e.code || 'error')); }
       go.remove(); inp.value=''; };
@@ -1555,7 +1718,7 @@ const bind = {
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
   users: bindUsers,
   reports: bindReports,
-  policy(){ bindBackup();
+  policy(){ bindBackup(); bindPayConvert();
     const opsRm = () => document.querySelectorAll('.opsRm').forEach(b => b.onclick = () => b.closest('tr').remove()); opsRm();
     $('#opsAdd').onclick = () => { const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="pol_on" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="0" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td>'; $('#opsBody').appendChild(tr); opsRm(); tr.querySelector('input').focus(); };
     $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
