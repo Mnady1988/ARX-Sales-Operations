@@ -226,7 +226,9 @@ const EARNED = ['Contracted'];
 const earned = d => EARNED.includes(d.status);
 const SCOL = {'Contracted':'#0F5B8E','Contract in Progress':'#4C9BD1','Reserved':'#8FC1E3','Deposit':'#E3A22C','Hold':'#D6E3EE','Cancelled':'#C3C8CE'};
 const PIPE = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
-const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker'};
+const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker',ops:'Operations'};
+const OPS_DEF = [{name:'Mohamed Nady',amount:500},{name:'Hasnaa Mohamed Mesbah',amount:250},{name:'Mariam Ibrahim',amount:250}];
+const opsTeam = () => Array.isArray(policy().ops) ? policy().ops : OPS_DEF;
 const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
   f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:'',status:''}, cmOpen:new Set()};
 
@@ -263,7 +265,7 @@ function gate(){
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
   hide('.payBtn,.payDel,.prNew,.prPaid,.prCancel', can('commissions_pay'));
   hide('.addP,.editP,#addB,.editB', can('team_edit')); if (!can('team_edit')) { const t = $('#teamFile'); if (t) t.closest('label').style.display = 'none'; }
-  if (!can('policy')) { document.querySelectorAll('[id^="pol_"]').forEach(i => i.disabled = true); hide('#polSave', false); }
+  if (!can('policy')) { document.querySelectorAll('[id^="pol_"],.pol_on,.pol_oa').forEach(i => i.disabled = true); hide('#polSave,#opsAdd,.opsRm', false); }
   if (!can('backup')) { const b = $('#bkOut'); if (b) b.closest('.card').style.display = 'none'; }
 }
 function usersView(){
@@ -319,7 +321,7 @@ const dealMonth = d => (d.contract_date || d.reservation_date || '').slice(0,7);
 const resMonth = d => (d.reservation_date || d.contract_date || '').slice(0,7);
 function policy(){ return S.policy || {sales:{indirect:0,direct:0,personal:0,inc:0},manager:{com:0,inc:0},director:{com:0,inc:0}}; }
 const saleType = d => (d.channel==='Employee' || (d.broker||'').trim().toLowerCase()==='employee') ? 'employee' : (d.broker||'').trim().toLowerCase()==='personal' ? 'personal' : d.channel==='Direct' ? 'direct' : 'indirect';
-const TYPE = {indirect:'Indirect',direct:'Direct',personal:'Personal',employee:'Employee (no commission)'};
+const TYPE = {indirect:'Indirect',direct:'Direct',personal:'Personal',employee:'Employee (operations only)'};
 function salesRate(P,d){ const s=P.sales||{}; const t=saleType(d); return {com: num(s[t] ?? s.com), inc: num(s.inc)}; }
 /* eligibility: client paid 10% of selling price + Contracted + 14 days after the contract date */
 const MIN_PAID = 0.10, WAIT_DAYS = 14, TAXF = 1.09/1.14;
@@ -341,17 +343,20 @@ function eligibility(d){
 const brokerRec = d => S.brokers.find(b => (b.name||'').trim().toLowerCase() === (d.broker||'').trim().toLowerCase());
 const brokerTaxed = d => d.broker_tax==='exempt' ? false : d.broker_tax==='deduct' ? true : !(brokerRec(d)||{}).tax_exempt;
 function lines(d){
-  if (d.status==='Cancelled' || saleType(d)==='employee') return [];
+  if (d.status==='Cancelled') return [];
   const P = policy(), price = num(d.selling_price), out = [], month = dealMonth(d), el = eligibility(d);
-  for (const [role,key] of [['sales','sales'],['manager','managers'],['director','directors']]) {
+  const emp = saleType(d)==='employee';
+  if (!emp) for (const [role,key] of [['sales','sales'],['manager','managers'],['director','directors']]) {
     const ppl = list(d[key]); if (!ppl.length) continue;
     const share = 1/ppl.length, rate = role==='sales' ? salesRate(P,d) : (P[role] || {com:0,inc:0});
     for (const p of ppl) out.push({deal:d, role, name:p, share, base:price*share, com:price*share*num(rate.com), inc:price*share*num(rate.inc), tax:0, month});
   }
-  if (d.broker && (num(d.broker_com) || num(d.broker_inc)) && d.channel !== 'Direct') {
+  if (!emp && d.broker && (num(d.broker_com) || num(d.broker_inc)) && d.channel !== 'Direct') {
     const com = price*num(d.broker_com), taxed = brokerTaxed(d);
     out.push({deal:d, role:'broker', name:d.broker, share:1, base:price, com, inc:price*num(d.broker_inc), tax: taxed ? com*(1-TAXF) : 0, taxed, month});
   }
+  // operations team: fixed amount per contract on every deal, whatever its source (employee sales included)
+  for (const o of opsTeam()) if (o && o.name && num(o.amount) > 0) out.push({deal:d, role:'ops', name:o.name, share:1, base:price, com:num(o.amount), inc:0, tax:0, month, fixed:true});
   for (const l of out) {
     l.key = `${l.role}|${l.name}`; l.due = l.com - l.tax + l.inc; l.ok = el.ok; l.why = el.why; l.from = el.from;
     const legacy = (d.paid||{})[l.key];
@@ -513,7 +518,7 @@ function reportBuild(){
     M_[0] && `<li>Top team by manager: <b>${esc(M_[0].name)}</b> with <b>${f1(M_[0].t)}M EGP</b> across ${nf(M_[0].n)} deals.</li>`,
     brk[0] && `<li><b>${esc(brk[0].name)}</b> is the biggest sales source at <b>${f1(brk[0].t)}M EGP</b> (${dl(brk[0].n)})${brk[1]?`, followed by ${esc(brk[1].name)} (${f1(brk[1].t)}M)`:''}.</li>`,
     conP.length && `<li>Contracted units sold at an average of <b>${avgDisc.toFixed(1)}%</b> below list price${prc[0]?`; the deepest discount on an active deal was <b>${prc[0].v.toFixed(1)}%</b> on unit ${esc(prc[0].d.unit)} ${esc(prc[0].d.building||'')}`:''}.</li>`,
-    `<li>Commission and incentive eligible to pay now (contracted, client paid 10%, 14 days after the contract; broker tax deducted): <b>${(comm/1e6).toFixed(2)}M EGP</b> (sales, managers, directors and brokers).</li>`,
+    `<li>Commission and incentive eligible to pay now (contracted, client paid 10%, 14 days after the contract; broker tax deducted; operations team included): <b>${(comm/1e6).toFixed(2)}M EGP</b> (sales, managers, directors and brokers).</li>`,
     K.canc.length && `<li>${dl(K.canc.length)} cancelled, worth ${f1(sum(K.canc))}M EGP, ${K.canc.length==1?'is':'are'} excluded from all figures.</li>`
   ].filter(Boolean).join('');
   const ctd = act.filter(d => ctOn(d) && ctNext(d) < 4), late = ctd.filter(ctLate);
@@ -1020,9 +1025,9 @@ function commissions(){
   const P = S.policy, zero = !P || (!num(P.sales?.indirect)&&!num(P.sales?.direct)&&!num(P.sales?.personal)&&!num(P.manager?.com));
   const accrual = [...new Set(allLines().map(l=>l.month).filter(Boolean))].sort().reverse();
   let L = cmLines(); if (S.cm.status) L = L.filter(l=>l.deal.status===S.cm.status); if (S.cm.el==='ok') L = L.filter(l=>l.ok); else if (S.cm.el==='no') L = L.filter(l=>!l.ok); else if (S.cm.el==='out') L = L.filter(l=>l.out>0.5);
-  const order = {sales:0,manager:1,director:2,broker:3};
+  const order = {sales:0,manager:1,director:2,broker:3,ops:4};
   const G = grp(L, true).sort((a,b)=>order[a.role]-order[b.role] || b.due-a.due);
-  const T = cmTot(G), GT = G.filter(x=>x.role!=='broker'), GB = G.filter(x=>x.role==='broker');
+  const T = cmTot(G), GT = G.filter(x=>!['broker','ops'].includes(x.role)), GB = G.filter(x=>x.role==='broker'), GO = G.filter(x=>x.role==='ops');
   return `<div class="bar"><h2>Commission statement</h2>
     <select id="cMonth" aria-label="Accrual month">${opts(accrual,S.cm.month,'All months')}</select>
     <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
@@ -1036,10 +1041,11 @@ ${pfSelects()}
   <div class="kpis">
     <div class="card kpi hero"><div class="l">Eligible to pay · ${esc(mLabel(S.cm.month))}</div><div class="v">${fm(T.okOut)}<small>EGP</small></div><div class="s">outstanding of ${fm(T.okDue)} eligible</div></div>
     <div class="card kpi"><div class="l">All commission</div><div class="v">${fm(T.due)}<small>EGP</small></div><div class="s">${fm(T.due-T.okDue)} not eligible yet</div></div>
-    <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div><div class="s">${fm(cmTot(GT).paid)} team · ${fm(cmTot(GB).paid)} brokers</div></div>
+    <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div><div class="s">${fm(cmTot(GT).paid)} team · ${fm(cmTot(GB).paid)} brokers · ${fm(cmTot(GO).paid)} operations</div></div>
   </div>
-  ${(!S.cm.role || S.cm.role!=='broker') ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, 'No team commission here.') : ''}
-  ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}`;
+  ${(!S.cm.role || ['sales','manager','director'].includes(S.cm.role)) ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, 'No team commission here.') : ''}
+  ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}
+  ${(!S.cm.role || S.cm.role==='ops') ? cmSection('Operations team', 'Fixed amount per contract on every deal, whatever the source – employee sales included', GO, 'No operations commission here.') : ''}`;
 }
 const pctBar = v => `<div class="pbar" title="${(v*100).toFixed(1)}% paid"><b>${+(v*100).toFixed(1)}%</b><i><s style="width:${Math.round(v*100)}%"></s></i></div>`;
 function cmSection(title, sub, A, emptyMsg){
@@ -1050,7 +1056,7 @@ function cmSection(title, sub, A, emptyMsg){
   <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${br?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span class="hide-s">${br?'Net commission':'Commission'}</span><span class="hide-s">Incentive</span><span>Total</span><span>Eligible now</span><span class="hide-s">Outstanding</span></div>
   ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b><br><span class="small mute">${x.due>0.5?+(x.paid/x.due*100).toFixed(1):0}% paid</span></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
     <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
-    ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
+    ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.fixed?'Fixed':l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
       <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
       <td>${payCell(l)}</td><td>${pctBar(l.pdPct)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
       <td>${l.out>0.5?`<button class="btn payBtn" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" style="min-height:30px;font-size:12.5px">Pay…</button>`:''}</td></tr>`).join('')}
@@ -1461,7 +1467,12 @@ function policyView(){
   <tr><td><b>Sales manager</b></td><td>All their team's sales</td><td>${inp('pol_mc',P.manager?.com,'Manager commission')}</td><td>${inp('pol_mi',P.manager?.inc,'Manager incentive')}</td></tr>
   <tr><td><b>Director</b></td><td>All their sector's sales</td><td>${inp('pol_dc',P.director?.com,'Director commission')}</td><td>${inp('pol_di',P.director?.inc,'Director incentive')}</td></tr>
   </tbody></table></div>
-  <p class="small mute">0.25% = 2,500 EGP per million. A deal's type comes from its channel and source: channel Employee = no commission for anyone, source "Personal" = personal, channel Direct = direct, anything else = indirect.</p>
+  <p class="small mute">0.25% = 2,500 EGP per million. A deal's type comes from its channel and source: channel Employee = no commission for sales, managers, directors or brokers, source "Personal" = personal, channel Direct = direct, anything else = indirect.</p>
+  <h3 style="margin:18px 0 4px">Operations team</h3>
+  <p class="small mute" style="margin-top:0">A fixed amount per contract on <b>every</b> deal, whatever its source – employee sales included. Same eligibility rules as everyone else (Contracted, client paid 10%, 14 days after the contract).</p>
+  <div class="scroll"><table><thead><tr><th>Name</th><th>EGP per contract</th><th></th></tr></thead><tbody id="opsBody">
+  ${opsTeam().map(o=>`<tr><td><input class="pol_on" value="${esc(o.name)}" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="${num(o.amount)}" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td></tr>`).join('')}
+  </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>
   <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
   <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
   <div class="card" style="max-width:820px;margin-top:16px"><h3>Backup &amp; restore</h3>
@@ -1544,8 +1555,12 @@ const bind = {
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
   users: bindUsers,
   reports: bindReports,
-  policy(){ bindBackup(); $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
-    sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')}};
+  policy(){ bindBackup();
+    const opsRm = () => document.querySelectorAll('.opsRm').forEach(b => b.onclick = () => b.closest('tr').remove()); opsRm();
+    $('#opsAdd').onclick = () => { const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="pol_on" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="0" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td>'; $('#opsBody').appendChild(tr); opsRm(); tr.querySelector('input').focus(); };
+    $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
+    sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')},
+    ops:[...document.querySelectorAll('#opsBody tr')].map(r=>({name:r.querySelector('.pol_on').value.trim(), amount:num(r.querySelector('.pol_oa').value)})).filter(o=>o.name)};
     if(await save('settings/policy',x)) toast('Policy saved – commissions recalculated'); }; }
 };
 
