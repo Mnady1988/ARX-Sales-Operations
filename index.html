@@ -90,6 +90,12 @@ details.person[open] summary{background:var(--soft)}
 
 /* paid % bar */
 .pbar{min-width:70px}.pbar b{font-size:12.5px}.pbar i{display:block;height:5px;background:#e8edf2;border-radius:3px;margin-top:3px;overflow:hidden}.pbar s{display:block;height:100%;background:var(--ok,#1d7a46)}
+/* payment plan */
+#ppModal{position:fixed;inset:0;z-index:70;background:#0b1f3366;display:none;place-items:center;padding:20px;overflow:auto}
+#ppModal .pmbox{background:#fff;border-radius:14px;box-shadow:0 10px 40px #0004;padding:18px 20px;width:min(1000px,100%);max-height:calc(100vh - 40px);overflow:auto}
+.ppban{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#0F5B8E;color:#fff;border-radius:10px;padding:10px 14px;margin:6px 0 10px}
+.ppban b{font-size:17px;color:#ffd27a}
+tr.pphit td{background:#fff8e8} tr.ppset td{background:#f1ecff}
 /* client payment modal */
 #payModal{position:fixed;inset:0;z-index:70;background:#0b1f3366;display:none;place-items:center;padding:20px;overflow:auto}
 #payModal .pmbox{background:#fff;border-radius:14px;box-shadow:0 10px 40px #0004;padding:18px 20px;width:min(860px,100%);max-height:calc(100vh - 40px);overflow:auto}
@@ -239,16 +245,16 @@ const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{dea
 /* ---------- users & permissions ---------- */
 const PERMS = [
   ['Dashboard', [['dashboard','See the dashboard'],['reports','Reports: build, save & export (PDF / Excel)']]],
-  ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages']]],
+  ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages'],['plans','Payment plans & broker settlements']]],
   ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients'],['payments_add','Record client payments'],['payments_edit','Edit, move & delete client payments']]],
   ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
   ['Team', [['team_view','See team & brokers'],['team_edit','Add, edit & import team and brokers']]],
   ['Settings', [['policy','Edit commission policy'],['backup','Backup & restore']]]
 ];
 const PKEYS = PERMS.flatMap(([,l]) => l.map(([k]) => k));
-const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', payments_add:'clients_view', payments_edit:'payments_add', commissions_pay:'commissions_view', team_edit:'team_view'};
+const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', plans:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', payments_add:'clients_view', payments_edit:'payments_add', commissions_pay:'commissions_view', team_edit:'team_view'};
 const PRESETS = {
-  ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','clients_view','clients_edit','payments_add','commissions_view','team_view']],
+  ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','plans','clients_view','clients_edit','payments_add','commissions_view','team_view']],
   clients: ['Clients only', ['clients_view','clients_edit','deals_view']],
   view: ['View only', ['dashboard','deals_view','clients_view','commissions_view','team_view']],
   all: ['Everything (except users)', PKEYS],
@@ -264,7 +270,7 @@ function gate(){
     f.querySelectorAll('button').forEach(b => { if (!keep.includes(b.id)) b.style.display = 'none'; }); };
   document.querySelectorAll('#nav a').forEach(a => { const t = a.getAttribute('href').slice(1); a.style.display = TABS[t] && TABS[t]() ? '' : 'none'; });
   hide('#newDeal,#cNewDeal', can('deals_edit')); lock('#dForm', can('deals_edit'), ['dPrint','dDel','dDelY']);
-  hide('#dDel', can('deals_delete')); hide('.payNew,.payAssign', can('payments_add')); hide('.payEdit', can('payments_edit')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
+  hide('#dDel', can('deals_delete')); hide('.payNew,.payAssign', can('payments_add')); hide('.payEdit', can('payments_edit')); hide('.ppAct', can('plans')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
   hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
   hide('.payBtn,.payDel,.prNew,.prPaid,.prCancel', can('commissions_pay'));
@@ -336,8 +342,7 @@ const parseAmt = v => { if (typeof v === 'number') return v; let t = String(v??'
 function eligibility(d){
   const why = [], sp = num(d.selling_price), pa = paidOf(d), raw = String(d.paid_amount??'').trim();
   if (d.status !== 'Contracted') why.push(`Deal is ${d.status}, not Contracted`);
-  if (pa === null) why.push(raw ? `Old paid amount "${raw}" isn't an EGP number – record the payments` : 'No payments recorded');
-  else if (!sp || pa < sp*MIN_PAID - 0.5) why.push(`Client paid ${sp?(pa/sp*100).toFixed(1):'0'}% (needs 10%)`);
+  const ti = tenInfo(d); if (ti.state !== 'passed') why.push(ti.txt);
   let from = '';
   if (d.contract_date) { const t = new Date(d.contract_date+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+WAIT_DAYS); from = t.toISOString().slice(0,10);
     if (from > todayISO()) why.push(`Due from ${fd(from)} (14 days after the contract)`); }
@@ -362,7 +367,7 @@ function lines(d){
   // operations team: fixed amount per contract on every deal, whatever its source (employee sales included)
   for (const o of opsTeam()) if (o && o.name && num(o.amount) > 0) out.push({deal:d, role:'ops', name:o.name, share:1, base:price, com:num(o.amount), inc:0, tax:0, month, fixed:true});
   for (const l of out) {
-    l.key = `${l.role}|${l.name}`; l.due = l.com - l.tax + l.inc; l.ok = el.ok; l.why = el.why; l.from = el.from;
+    l.key = `${l.role}|${l.name}`; l.settle = l.role==='broker' && d.settlement ? num(d.settlement.amount) : 0; l.due = Math.max(0, l.com - l.tax - l.settle) + l.inc; l.ok = el.ok; l.why = el.why; l.from = el.from;
     const legacy = (d.paid||{})[l.key];
     l.pays = legacy ? [{amt:l.due, at:legacy, legacy:true}] : ((d.payouts||{})[l.key] || []);
     l.pdAmt = l.pays.reduce((t,x)=>t+num(x.amt),0); l.pdPct = l.due > 0.5 ? Math.min(1, l.pdAmt/l.due) : 0; l.out = Math.max(0, l.due - l.pdAmt); l.paid = l.pdAmt > 0.5 && l.out < 0.5;
@@ -462,6 +467,7 @@ function dashboard(){
       const v = P.reduce((t,p)=>t+num(p.egp),0); return `<div class="card kpi"><div class="l">Collected · ${esc(mLabel(mo))}</div><div class="v">${fM2(v)}<small>M</small></div><div class="s">${plural(P.length,'payment')} from clients</div></div>`; })()}
     <div class="card kpi"><div class="l">Cancelled</div><div class="v">${fM(sum(by('Cancelled')))}<small>M</small></div><div class="s">${plural(cnt(by('Cancelled')),'deal')}</div></div>
   </div>
+  ${tenCard()}
   <div class="grid2">
     <div class="card"><h3>Value by status</h3>${barRows(statusG,STATUSES)}</div>
     <div class="card"><h3>By month (reservation date)</h3>${barRows(monG,PIPE)}${legend(PIPE)}</div>
@@ -591,7 +597,7 @@ const RSRC = {
     rows:(cfg, ok) => S.deals.filter(ok),
     cols:[C('reservation_date','Reservation date','date',d=>d.reservation_date), C('contract_date','Contract date','date',d=>d.contract_date), C('month','Month','text',d=>resMonth(d)?mLabel(resMonth(d)):''),
       C('project','Project','text',d=>d.project), C('building','Building','text',d=>d.building), C('unit','Unit','text',d=>d.unit), C('floor','Floor','text',d=>d.floor), C('bua','BUA (m²)','num',d=>num(d.bua)||''),
-      C('status','Status','text',d=>d.status), C('stage','Contract stage','text',d=>ctLabel(d)),
+      C('status','Status','text',d=>d.status), C('stage','Contract stage','text',d=>ctLabel(d)), C('ten_date','10% due on','date',d=>tenInfo(d).date||''), C('ten_state','10% status','text',d=>({passed:'Date passed',upcoming:'Upcoming',never:'Plan never reaches 10%',none:'No payment plan'})[tenInfo(d).state]), C('settlement','Settlement','money',d=>d.settlement?num(d.settlement.amount):''),
       C('client','Client','text',nameOf,'client'), C('partners','Partners','text',d=>list(d.partners).join(' / '),'client'), C('mobile','Mobile','text',d=>clientOf(d)?.mobile||d.mobile,'client'),
       C('list_price','List price','money',d=>num(d.list_price)||''), C('selling_price','Selling price','money',d=>num(d.selling_price)||''),
       C('discount','Discount','pct',d=>num(d.list_price)&&num(d.selling_price)?1-num(d.selling_price)/num(d.list_price):''),
@@ -606,7 +612,7 @@ const RSRC = {
     cols:[C('month','Accrual month','text',l=>l.month?mLabel(l.month):''), C('role','Role','text',l=>ROLES[l.role]), C('name','Name','text',l=>l.name),
       C('project','Project','text',l=>l.deal.project), C('building','Building','text',l=>l.deal.building), C('unit','Unit','text',l=>l.deal.unit), C('client','Client','text',l=>nameOf(l.deal),'client'), C('status','Deal status','text',l=>l.deal.status),
       C('type','Sale type','text',l=>TYPE[saleType(l.deal)]), C('contract_date','Contract date','date',l=>l.deal.contract_date), C('share','Share','pct',l=>l.share),
-      C('base','Base','money',l=>l.base), C('com','Commission','money',l=>l.com), C('tax','Tax deducted','money',l=>l.tax), C('inc','Incentive','money',l=>l.inc), C('due','Net due','money',l=>l.due),
+      C('base','Base','money',l=>l.base), C('com','Commission','money',l=>l.com), C('tax','Tax deducted','money',l=>l.tax), C('settle','Settlement','money',l=>l.settle||''), C('ten_date','10% due on','date',l=>tenInfo(l.deal).date||''), C('inc','Incentive','money',l=>l.inc), C('due','Net due','money',l=>l.due),
       C('eligible','Eligible','text',l=>l.ok?'Yes':'Not yet'), C('why','Why not yet','text',l=>l.why.join('; ')), C('paid','Paid','money',l=>l.pdAmt), C('paid_pct','Paid %','pct',l=>l.pdPct), C('out','Outstanding','money',l=>l.out),
       C('last_paid','Last payment','date',l=>l.pays.length?l.pays[l.pays.length-1].at:'')],
     def:['month','role','name','building','unit','client','status','due','eligible','paid','paid_pct','out']},
@@ -961,6 +967,7 @@ function dealForm(d){
       ${d.id?'<button class="btn dng" type="button" id="dDel">Delete deal</button><span id="dDelC"></span>':''}</div>
   </form>
   <div class="card" id="ctBox" style="margin-top:16px;display:none"></div>
+  <div class="card" id="dPlanBox" style="margin-top:16px"></div>
   <div class="card" id="dPayBox" style="margin-top:16px"></div>`;
   $('#drawer').classList.add('open');
   const read = () => {
@@ -1000,12 +1007,12 @@ function dealForm(d){
   $('#d_s1').addEventListener('change', () => { const p=S.people.find(p=>p.name===$('#d_s1').value); if(p&&p.manager&&!$('#d_m1').value){ $('#d_m1').value=p.manager; const m=S.people.find(q=>q.name===p.manager); if(m&&m.director&&!$('#d_r1').value) $('#d_r1').value=m.director; } calc(); });
   $('#d_broker').addEventListener('change', () => { const b=S.brokers.find(b=>b.name===$('#d_broker').value); if(b){ if($('#d_bcom').value==='') $('#d_bcom').value=(num(b.com)*100); if($('#d_binc').value==='') $('#d_binc').value=(num(b.inc)*100); if(b.channel) $('#d_channel').value=b.channel; calc(); } });
   $('#d_status').addEventListener('change', () => { if(EARNED.includes($('#d_status').value) && !$('#d_con').value) $('#d_con').value=new Date().toISOString().slice(0,10); calc(); contractBox(d); });
-  contractBox(d); dealPaySection(d);
+  contractBox(d); dealPlanSection(d); dealPaySection(d);
   $('#dClose').onclick = closeDrawer;
   $('#dPrint').onclick = () => { const x = read(), g = id => ($('#'+id)?.value||'').trim(); x._newcli = {name:x.client, mobile:x.mobile, national_id:g('n_nid'), address:g('n_addr'), email:g('n_email')}; x._partners = readPartners(); x.partners = x._partners.map(p=>p.name); if (!x.unit) return toast('Add the unit code first.'); reservationView(x, d); };
   $('#dForm').onsubmit = async e => { e.preventDefault(); const x = read();
     if (!x.unit || !x.selling_price) return toast('Unit code and selling price are required.');
-    const id = d.id || ('D' + Date.now().toString(36)); delete x.id; delete x._partners; delete x._newcli; x.updatedAt = new Date().toISOString(); x.paid = d.paid || {}; { const live = S.deals.find(o => o.id===d.id); if (live && live.contract) x.contract = live.contract; if (live) { x.paid = live.paid || {}; if (live.payouts) x.payouts = live.payouts; } }
+    const id = d.id || ('D' + Date.now().toString(36)); delete x.id; delete x._partners; delete x._newcli; x.updatedAt = new Date().toISOString(); x.paid = d.paid || {}; { const live = S.deals.find(o => o.id===d.id); if (live && live.contract) x.contract = live.contract; if (live) { x.paid = live.paid || {}; if (live.payouts) x.payouts = live.payouts; if (live.plan) x.plan = live.plan; if (live.settlement) x.settlement = live.settlement; } }
     if (x.client) { let c = findClient(x.client);
       if (!c) { const cid = 'C' + Date.now().toString(36), g = id => ($('#'+id)?.value||'').trim();
         const nc = {name:x.client, mobile:x.mobile, mobile2:g('n_mobile2'), national_id:g('n_nid'), nationality:g('n_nat'), email:g('n_email'), address:g('n_addr'), docs:[], createdAt:x.updatedAt};
@@ -1077,8 +1084,8 @@ function cmSection(title, sub, A, emptyMsg){
     <div class="small" style="text-align:right">Total <b>${fm(T.due)}</b> · Eligible <b>${fm(T.okDue)}</b>${br&&T.tax?` · tax deducted ${fm(T.tax)}`:''}<br>Paid ${fm(T.paid)} · <span style="color:${T.okOut>0.5?'var(--bad)':'inherit'}">Outstanding (eligible) ${fm(T.okOut)}</span></div></div>
   <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${br?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span class="hide-s">${br?'Net commission':'Commission'}</span><span class="hide-s">Incentive</span><span>Total</span><span>Eligible now</span><span class="hide-s">Outstanding</span></div>
   ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b><br><span class="small mute">${x.due>0.5?+(x.paid/x.due*100).toFixed(1):0}% paid</span></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
-    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
-    ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.fixed?'Fixed':l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
+    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th><th class="r">Settlement</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
+    ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.fixed?'Fixed':l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td><td class="r" style="color:var(--bad)">${l.settle?'−'+fm(l.settle):''}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
       <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
       <td>${payCell(l)}</td><td>${pctBar(l.pdPct)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
       <td>${l.out>0.5?`<button class="btn payBtn" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" style="min-height:30px;font-size:12.5px">Pay…</button>`:''}</td></tr>`).join('')}
@@ -1113,6 +1120,172 @@ function payForm(btn){
     if (a > l.out + 1) return toast(`That's more than the ${fm(l.out)} EGP left`);
     const pays = [...l.pays.filter(p=>!p.legacy), ...(l.pays.find(p=>p.legacy)?[{amt:l.due, at:l.pays[0].at}]:[]), {amt:a, at:$('#py_date').value||todayISO(), by:meName(), early:!l.ok}];
     if (await savePayouts(l.deal.id, l.key, pays, true)) toast(`Payment of ${fm(a)} EGP saved`); };
+}
+
+/* ---------- payment plans (from accounts) & broker settlements ---------- */
+const TEN = 0.10, TEN_TOL = 0.001;
+const normB = s => String(s||'').toUpperCase().replace(/[’'`\s]/g,'');
+const normU = s => String(s||'').toUpperCase().replace(/\s/g,'');
+function ppParseSheet(ws, sheetName){
+  const A = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, blankrows:true, defval:null});
+  const str = v => typeof v==='string' ? v.trim() : '';
+  const iso = v => { if (typeof v==='number' && v > 20000 && v < 80000) { const p = XLSX.SSF.parse_date_code(v); return `${p.y}-${String(p.m).padStart(2,'0')}-${String(p.d).padStart(2,'0')}`; }
+    if (v instanceof Date) return new Date(v.getTime()+12*3600e3).toISOString().slice(0,10); const m = String(v||'').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
+  let client = '', unitText = '', price = null, hdr = null;
+  A.forEach((row, i) => (row||[]).forEach((v, j) => { const s = str(v);
+    if (!client && /^ا\s*\./.test(s)) client = s.replace(/^ا\s*\.\s*/,'').trim();
+    if (s==='الوحده' || s==='الوحدة') unitText = String(((A[i+1]||[])[j]) || '').trim();
+    if (price===null && s.startsWith('اجمالي الثمن بدون')) price = (row.slice(j+1).find(x => typeof x==='number')) ?? null;
+    if (!hdr && s.startsWith('تاريخ الاستحقاق')) hdr = [i, j]; }));
+  const rows = [];
+  if (hdr) for (const row of A.slice(hdr[0]+1)) { const r = row||[], [due, lab, amt] = [r[hdr[1]], r[hdr[1]+1], r[hdr[1]+2]];
+    if (str(due).includes('الاجم') || str(lab).includes('الاجم')) break;
+    const label = str(lab); if (/صيان/.test(label)) continue;
+    if (typeof amt==='number' && amt > 0) rows.push({due: iso(due), label: label || 'دفعة', amount: Math.round(amt*100)/100}); }
+  const b = unitText.match(/([A-Z])\s*[’'`]?\s*(\d)\s*\/\s*(\d)/i), rest = b ? unitText.replace(b[0], ' ') : unitText, u = rest.match(/\b(G\d{1,2}|\d{3})\b/i);
+  if (!price && rows.length) price = rows.reduce((t,r)=>t+r.amount,0);
+  return {sheet: sheetName, client, unitText, building: b ? `${b[1].toUpperCase()}${b[2]}/${b[3]}` : '', unit: u ? u[1].toUpperCase() : '', price: price ? Math.round(price*100)/100 : null, rows, ok: rows.length > 0};
+}
+const arNorm = s => String(s||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/^ا\s*\.\s*/,'').replace(/[^\u0600-\u06FFa-z ]/gi,' ').trim().split(/\s+/).slice(0,2).join(' ').toLowerCase();
+const ppSameClient = (p, d) => { const a = arNorm(p.client), b = arNorm(nameOf(d)); return !a || !b || a===b || a.split(' ')[0]===b.split(' ')[0] && (a.includes(b.split(' ')[1]||'') || b.includes(a.split(' ')[1]||'')); };
+const ppMatch = p => { const c = S.deals.filter(d => normB(d.building)===normB(p.building) && normU(d.unit)===normU(p.unit)); return c.find(d=>d.status!=='Cancelled') || c[0] || null; };
+async function ppReadFile(file){ await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const wb = XLSX.read(await file.arrayBuffer(), {type:'array'}); return wb.SheetNames.map(n => ppParseSheet(wb.Sheets[n], n)).filter(p => p.ok); }
+function planCalc(d){
+  const P = d.plan, S_ = d.settlement && num(d.settlement.amount) > 0 ? d.settlement : null;
+  if (!P || !(P.rows||[]).length) return null;
+  const sp = num(d.selling_price) || num(P.price), need = sp*TEN, tol = sp*TEN_TOL, fallback = d.contract_date || d.reservation_date || '';
+  const items = P.rows.map((r,i) => ({i, label:r.label, amount:num(r.amount), due: r.setDue || r.due || fallback, assumed: !r.setDue && !r.due, nodate: !r.setDue && !r.due && !fallback}));
+  if (S_) items.push({settle:true, label:`Settlement · from ${d.settlement.broker||d.broker} commission`, amount:num(S_.amount), due:S_.date||''});
+  items.sort((a,b) => (a.due||'9999').localeCompare(b.due||'9999') || (a.settle?1:0)-(b.settle?1:0));
+  let cum = 0, hit = null;
+  for (const it of items) { cum += it.amount; it.cum = cum; it.pct = sp ? it.amount/sp : 0; it.cpct = sp ? cum/sp : 0; if (!hit && cum >= need - tol) { hit = it; it.hit = true; } }
+  let plain = null; if (S_) { let c2 = 0; for (const it of items.filter(x=>!x.settle)) { c2 += it.amount; if (c2 >= need - tol) { plain = it.due; break; } } }
+  return {items, sp, need, date10: hit ? hit.due : '', hit, plain, total: P.rows.reduce((t,r)=>t+num(r.amount),0), assumed: items.some(x=>x.assumed)};
+}
+const tenInfo = d => { const pc = planCalc(d); if (!d.plan) return {state:'none', txt:'No payment plan yet'};
+  if (!pc || !pc.date10) return {state:'never', txt:'Payment plan never reaches 10%'};
+  return {state: pc.date10 <= todayISO() ? 'passed' : 'upcoming', date: pc.date10, assumed: pc.hit && pc.hit.assumed, txt: `10% is due on ${fd(pc.date10)} (payment plan)`}; };
+async function saveDealPatch(id, patch){ const d = S.deals.find(x=>x.id===id); if (!d) return false; const {id:_, ...body} = d;
+  try { await S.db.doc('deals/'+id).set({...body, ...patch}); Object.assign(d, patch); return true; } catch(e){ toast('Could not save: '+e.code); return false; } }
+function ppModalShell(html){ let m = $('#ppModal'); if (!m) { m = document.createElement('div'); m.id = 'ppModal'; document.body.appendChild(m); }
+  m.innerHTML = `<div class="pmbox" role="dialog" aria-modal="true">${html}</div>`; m.style.display = 'grid'; m.onclick = e => { if (e.target===m) ppClose(); }; return m; }
+const ppClose = () => { const m = $('#ppModal'); if (m) { m.style.display = 'none'; m.innerHTML = ''; } };
+const ppRowsTable = (d, pc, editable) => `<div class="scroll"><table><thead><tr><th>Due date</th><th>Item</th><th class="r">Amount</th><th class="r">% of price</th><th class="r">Cumulative %</th><th></th></tr></thead><tbody>
+  ${pc.items.map((it,k) => (k < 8 || it.hit || it.settle || it.assumed) || S.ppAll===d.id ? `<tr class="${it.hit?'pphit':''} ${it.settle?'ppset':''}"><td>${it.due?fd(it.due):'<span style="color:var(--bad)">No date</span>'}${it.assumed?`<div class="small" style="color:#8a5a00">⚠ no date in the plan – ${it.nodate?'set one':'using the contract date'}</div>`:''}</td>
+    <td>${esc(it.label)}</td><td class="r">${fm(it.amount)}</td><td class="r">${(it.pct*100).toFixed(1)}%</td><td class="r">${it.hit?`<b>${(it.cpct*100).toFixed(1)}% 🎯</b>`:(it.cpct*100).toFixed(1)+'%'}</td>
+    <td>${it.settle?'<span class="pill" style="background:#e6defc;color:#4b2a9b">Settlement</span>':editable&&(it.assumed||d.plan.rows[it.i].setDue)?`<span class="ppAct"><input type="date" class="ppDue" data-i="${it.i}" value="${esc(d.plan.rows[it.i].setDue||'')}" aria-label="Due date" style="width:140px;font-size:12px;padding:3px 6px"></span>`:''}</td></tr>` : '').join('')}
+  ${pc.items.length > 8 && S.ppAll!==d.id ? `<tr><td colspan="6" class="small mute" style="text-align:center">… ${pc.items.length-8} more rows · <button class="lnk2" id="ppAll" type="button">Show all</button></td></tr>`:''}
+  </tbody><tfoot><tr><td colspan="2">Total in plan (maintenance deposit left out)</td><td class="r">${fm(pc.total)}</td><td class="r">${pc.sp?(pc.total/pc.sp*100).toFixed(1)+'%':''}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+function dealPlanSection(d){
+  const box = $('#dPlanBox'); if (!box) return;
+  if (!d.id) { box.innerHTML = '<h3>Payment plan</h3><p class="small mute">Save the deal first, then upload its payment plan from accounts.</p>'; return; }
+  const pc = planCalc(d), sp = num(d.selling_price), brk = d.broker && d.channel!=='Direct';
+  const banner = !d.plan ? '' : !pc.date10 ? `<div class="note" style="border-color:var(--bad)">This payment plan never reaches 10% of the selling price.</div>`
+    : `<div class="ppban"><span>🎯 10% is due on</span><b>${fd(pc.date10)}</b><span class="small" style="opacity:.9">${pc.hit.assumed?'⚠ from the contract date – the plan has no date for this row · ':''}${pc.plain&&pc.plain!==pc.date10?`with the settlement · from the plan alone ${fd(pc.plain)}`:pc.date10<=todayISO()?'date passed – check the collection with accounts':''}</span></div>`;
+  const warn = d.plan && pc && Math.abs(num(d.plan.price) - sp) > 1 ? `<div class="note">The price in the accounts sheet (${fm(d.plan.price)}) is different from the selling price on the deal (${fm(sp)}).</div>` : '';
+  box.innerHTML = `<div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">Payment plan</h3><span class="small mute">${d.plan?`From accounts · ${esc(d.plan.client||'')} · ${esc(d.plan.unitText||'')}`:'Upload the client\'s payment plan sheet from accounts'}</span></div>
+    <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.plan&&d.plan.file?`<a class="assetlink small" data-asset="${esc(d.plan.file.id)}" data-name="${esc(d.plan.file.name)}" href="/_blob/${encodeURIComponent(d.plan.file.id)}" target="_blank" rel="noopener">📄 ${esc(d.plan.file.name)}</a><span class="small mute">${fd((d.plan.uploadedAt||'').slice(0,10))}</span>`:''}
+    <label class="btn amb ppAct" style="display:inline-flex;align-items:center;cursor:pointer">${d.plan?'Upload new version':'Upload payment plan'}<input type="file" id="ppFile" accept=".xlsx,.xls" style="display:none"></label></span></div>
+    ${banner}${warn}${pc ? ppRowsTable(d, pc, true) : ''}
+    ${brk ? settleBlock(d) : ''}`;
+  const f = $('#ppFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; let L;
+    try { L = await ppReadFile(file); } catch(e){ return toast('Could not read this file – is it the Excel sheet from accounts?'); }
+    if (!L.length) return toast('No payment plan found in this file.');
+    const pick = L.find(p => { const m = ppMatch(p); return m && m.id===d.id; }) || (L.length===1 ? L[0] : null);
+    ppPreview(d, L, pick, file); };
+  const all = $('#ppAll'); if (all) all.onclick = () => { S.ppAll = d.id; dealPlanSection(d); };
+  document.querySelectorAll('.ppDue').forEach(inp => inp.onchange = async () => { const rows = d.plan.rows.map((r,i) => i===+inp.dataset.i ? {...r, setDue: inp.value||''} : r);
+    if (await saveDealPatch(d.id, {plan:{...d.plan, rows}})) { toast('Due date saved'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } });
+  bindSettle(d); gate();
+}
+function ppPreview(d, L, pick, file){
+  const show = p => { const fake = {...d, plan:{...p, rows:p.rows}}, pc = planCalc(fake), m = ppMatch(p), sp = num(d.selling_price);
+    const warns = [!ppSameClient(p, d) ? `The client in the sheet (${esc(p.client)}) is not the client on this deal (${esc(nameOf(d))}).` : '', m && m.id!==d.id ? `This sheet looks like unit ${esc(unitLabel(m))} (${esc(nameOf(m))}), not this deal.` : '', !m ? `Couldn't find unit "${esc(p.unitText)}" in the system – check it's the right sheet.` : '',
+      Math.abs(num(p.price)-sp) > 1 ? `Price in the sheet ${fm(p.price)} ≠ selling price on the deal ${fm(sp)}.` : ''].filter(Boolean);
+    return `${warns.map(w=>`<div class="note" style="border-color:var(--bad)">⚠ ${w}</div>`).join('')}
+      <p class="small" style="margin:6px 0"><b>${esc(p.client)}</b> · ${esc(p.unitText)} · price ${fm(p.price)} · ${plural(p.rows.length,'row')}</p>
+      ${pc && pc.date10 ? `<div class="ppban"><span>🎯 10% is due on</span><b>${fd(pc.date10)}</b>${pc.hit.assumed?'<span class="small">⚠ contract date – no date in the plan</span>':''}</div>` : '<div class="note">This plan never reaches 10%.</div>'}
+      ${pc ? ppRowsTable(fake, pc, false) : ''}`; };
+  const html = `<div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Payment plan · ${esc(unitLabel(d))}</h2><button class="btn" type="button" id="ppX">Close</button></div>
+    ${L.length > 1 ? `<label class="small mute">Sheet <select id="ppSheet">${L.map((p,i)=>`<option value="${i}" ${p===pick?'selected':''}>${esc(p.sheet)} – ${esc(p.client)}</option>`).join('')}</select></label>` : ''}
+    <div id="ppBody">${pick ? show(pick) : '<p class="small">Pick the sheet for this unit.</p>'}</div>
+    <div class="foot" style="position:static;margin-top:12px"><button class="btn pri" type="button" id="ppSave" ${pick?'':'disabled'}>Save payment plan</button><span class="small mute">Only the due dates and amounts are used – paid columns and the maintenance deposit are ignored.</span></div>`;
+  ppModalShell(html); let cur = pick;
+  $('#ppX').onclick = ppClose;
+  const ss = $('#ppSheet'); if (ss) ss.onchange = () => { cur = L[+ss.value]; $('#ppBody').innerHTML = show(cur); $('#ppSave').disabled = false; };
+  $('#ppSave').onclick = async () => { if (!cur) return; $('#ppSave').disabled = true;
+    let fileRef = null; try { const u = await S.assets.upload(file, {type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); fileRef = {id:u.id, name:file.name}; } catch(e){ toast('The file itself could not be stored – the plan is saved without it.'); }
+    const old = d.plan && d.plan.file;
+    const keep = {}; for (const r of ((d.plan||{}).rows||[])) if (r.setDue && !r.due) keep[r.label+'|'+r.amount] = r.setDue;
+    const rowsN = cur.rows.map(r => !r.due && keep[r.label+'|'+r.amount] ? {...r, setDue: keep[r.label+'|'+r.amount]} : r);
+    const plan = {client:cur.client, unitText:cur.unitText, sheet:cur.sheet, price:cur.price, rows:rowsN, file:fileRef, uploadedAt:new Date().toISOString(), by:meName()};
+    if (await saveDealPatch(d.id, {plan})) { if (old && old.id && (!fileRef || old.id!==fileRef.id) && !(S.deals.some(x=>x.id!==d.id && x.plan && x.plan.file && x.plan.file.id===old.id))) { try { await S.assets.delete(old.id); } catch(e){} }
+      toast('Payment plan saved'); ppClose(); dealPlanSection(S.deals.find(x=>x.id===d.id)); } else $('#ppSave').disabled = false; };
+}
+function settleBlock(d){
+  const st = d.settlement || null, l = allLines().find(x => x.deal.id===d.id && x.role==='broker'), net = l ? l.com - l.tax : 0;
+  return `<div class="card" style="margin-top:14px;background:var(--soft)"><div class="bar" style="margin-bottom:6px"><div><h3 style="margin:0">Settlement</h3><span class="small mute">Part of ${esc(d.broker)}'s net commission goes towards the client's dues · counts towards 10% from the agreement date</span></div>
+    ${st?`<span class="ppAct"><button class="btn" type="button" id="stEdit">Edit</button></span>`:`<span class="ppAct"><button class="btn amb" type="button" id="stEdit">Add settlement</button></span>`}</div>
+    ${st?`<div class="small" style="line-height:1.8"><b>${fm(st.amount)} EGP</b> from ${esc(st.broker||d.broker)} · agreed on <b>${fd(st.date)}</b>${st.file?` · <a class="assetlink" data-asset="${esc(st.file.id)}" data-name="${esc(st.file.name)}" href="/_blob/${encodeURIComponent(st.file.id)}" target="_blank" rel="noopener">📎 ${esc(st.file.name)}</a>`:''}${st.notes?`<br>${esc(st.notes)}`:''}<br>
+      ${l?`${esc(d.broker)} commission ${fm(l.com)}${l.tax?` − 5% tax ${fm(l.tax)}`:' (exempt)'} = net <b>${fm(net)}</b> → settlement <b style="color:var(--bad)">−${fm(st.amount)}</b> → cash <b>${fm(Math.max(0,net-num(st.amount)))}</b> · incentive ${fm(l.inc)} paid in full`:''}
+      ${l && num(st.amount) > net + 1 ? `<div class="note" style="border-color:var(--bad);margin-top:6px">⚠ The settlement is more than the broker's net commission (${fm(net)}).</div>`:''}</div>`:'<p class="small mute" style="margin:0">No settlement on this deal.</p>'}
+    <div id="stForm"></div></div>`;
+}
+function bindSettle(d){
+  const b = $('#stEdit'); if (!b) return;
+  b.onclick = () => { const st = d.settlement || {}, l = allLines().find(x => x.deal.id===d.id && x.role==='broker');
+    $('#stForm').innerHTML = `<div class="form" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
+      <label>Amount (EGP)<input id="st_amt" inputmode="decimal" value="${st.amount?num(st.amount):''}" placeholder="${l?'net commission '+fm(l.com-l.tax):''}"></label>
+      <label>Agreed on<input type="date" id="st_date" value="${esc(st.date||todayISO())}"></label>
+      <label>Agreement (optional)<input type="file" id="st_file" accept="application/pdf,image/png,image/jpeg"></label>
+      <label class="wide">Notes<input id="st_notes" value="${esc(st.notes||'')}"></label>
+      <div class="foot wide" style="position:static"><button class="btn pri" type="button" id="st_save">Save settlement</button>${d.settlement?'<button class="btn dng" type="button" id="st_del">Remove settlement</button>':''}</div></div>`;
+    $('#st_save').onclick = async () => { const amt = num($('#st_amt').value); if (!(amt > 0)) return toast('Enter the settlement amount');
+      let file = st.file || null; const fi = $('#st_file').files[0];
+      if (fi) { try { const u = await S.assets.upload(fi, fi.type?{type:fi.type}:undefined); if (file) { try { await S.assets.delete(file.id); } catch(e){} } file = {id:u.id, name:fi.name}; } catch(e){ toast('The agreement file could not be uploaded'); } }
+      if (await saveDealPatch(d.id, {settlement:{amount:amt, broker:d.broker, date:$('#st_date').value||todayISO(), notes:$('#st_notes').value.trim(), file, by:meName(), at:new Date().toISOString()}})) { toast('Settlement saved'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } };
+    const del_ = $('#st_del'); if (del_) del_.onclick = async () => { if (!del_.dataset.sure) { del_.dataset.sure = 1; del_.textContent = 'Remove for good?'; return; }
+      if (st.file) { try { await S.assets.delete(st.file.id); } catch(e){} }
+      if (await saveDealPatch(d.id, {settlement:null})) { toast('Settlement removed'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } }; };
+}
+function tenCard(){
+  const L = S.deals.filter(d => d.status!=='Cancelled' && (d.plan || ['Contract in Progress','Contracted'].includes(d.status)) && (!S.f.project || d.project===S.f.project));
+  if (!L.length) return '';
+  const rows = L.map(d => { const t = tenInfo(d), bl = allLines().find(x => x.deal.id===d.id && x.role==='broker'); return {d, t, bl}; })
+    .filter(x => !(x.bl && x.bl.paid))
+    .sort((a,b) => ({passed:0,upcoming:0,never:1,none:2}[a.t.state] - {passed:0,upcoming:0,never:1,none:2}[b.t.state]) || (a.t.date||'').localeCompare(b.t.date||''));
+  if (!rows.length) return '';
+  const days = s => Math.round((new Date(s+'T00:00:00Z') - new Date(todayISO()+'T00:00:00Z'))/864e5);
+  const pill = (t) => t.state==='passed' ? '<span class="pill" style="background:#e3f4ea;color:#1d7a46">Date passed · check with accounts</span>' : t.state==='upcoming' ? `<span class="pill">In ${days(t.date)} days</span>` : t.state==='never' ? '<span class="pill" style="background:#fff3dc;color:#8a5a00">Plan never reaches 10%</span>' : '<span class="pill" style="background:#fde3e1;color:#9b1c13">No payment plan yet</span>';
+  return `<div class="card" style="margin-bottom:16px"><div class="bar" style="margin-bottom:6px"><div><h3 style="margin:0">10% dates</h3><span class="small mute">When the commission becomes due, from the payment plans · you confirm the collection with accounts · units whose broker commission is fully paid are hidden</span></div></div>
+  <div class="scroll"><table><thead><tr><th>10% due on</th><th>Unit</th><th>Client</th><th>Status</th><th>Broker</th><th>Broker commission paid</th><th></th></tr></thead><tbody>
+  ${rows.map(({d,t,bl}) => `<tr class="click tenRow" data-id="${esc(d.id)}"><td>${t.date?`<b>${fd(t.date)}</b>${t.assumed?'<div class="small" style="color:#8a5a00">⚠ contract date – no date in plan</div>':''}`:'<span class="mute">—</span>'}</td><td><b>${esc(unitLabel(d))}</b></td><td>${esc(nameOf(d))}</td><td>${esc(d.status)}</td>
+    <td>${bl?esc(d.broker):'<span class="mute">—</span>'}</td><td>${bl?pctBar(bl.pdPct):''}</td><td>${pill(t)}${d.settlement?' <span class="pill" style="background:#e6defc;color:#4b2a9b">Settlement</span>':''}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+}
+async function ppImportWorkbook(file){
+  let L; try { L = await ppReadFile(file); } catch(e){ return toast('Could not read this file.'); }
+  if (!L.length) return toast('No payment plans found in this file.');
+  const opt = (sel) => `<option value="">– skip –</option>${S.deals.filter(d=>d.status!=='Cancelled').sort((a,b)=>unitLabel(a).localeCompare(unitLabel(b))).map(d=>`<option value="${esc(d.id)}" ${sel===d.id?'selected':''}>${esc(unitLabel(d))} · ${esc(nameOf(d))}</option>`).join('')}`;
+  const rows = L.map(p => ({p, m: ppMatch(p)}));
+  ppModalShell(`<div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Import payment plans · ${esc(file.name)}</h2><button class="btn" type="button" id="ppX">Close</button></div>
+   <p class="small mute">${plural(L.length,'sheet')} found. Check each sheet goes to the right deal, then import. Only due dates and amounts are used.</p>
+   <div class="scroll"><table><thead><tr><th>Sheet</th><th>Client in sheet</th><th>Unit in sheet</th><th class="r">Price in sheet</th><th>Goes to deal</th><th>10% due on</th><th></th></tr></thead><tbody>
+   ${rows.map(({p,m},i) => { const pc = m ? planCalc({...m, plan:{...p}}) : null, diff = m && Math.abs(num(p.price)-num(m.selling_price)) > 1;
+     return `<tr><td class="small">${esc(p.sheet)}</td><td>${esc(p.client)}</td><td class="small">${esc(p.unitText)}</td><td class="r">${fm(p.price)}${diff?`<div class="small" style="color:var(--bad)">deal: ${fm(num(m.selling_price))}</div>`:''}</td>
+       <td><select class="ppPick" data-i="${i}" style="max-width:260px">${opt(m?m.id:'')}</select>${m&&!ppSameClient(p,m)?`<div class="small" style="color:var(--bad);font-weight:600">⚠ client on the deal: ${esc(nameOf(m))}</div>`:''}${m&&m.plan?'<div class="small" style="color:#8a5a00">replaces the current plan</div>':''}</td>
+       <td class="small">${pc&&pc.date10?fd(pc.date10)+(pc.hit.assumed?' ⚠':''):'—'}</td><td>${m?'':'<span class="pill" style="background:#fde3e1;color:#9b1c13">Not matched</span>'}</td></tr>`; }).join('')}
+   </tbody></table></div>
+   <div class="foot" style="position:static;margin-top:12px"><button class="btn pri" type="button" id="ppImp">Import</button><span class="small" id="ppMsg"></span></div>`);
+  $('#ppX').onclick = ppClose;
+  $('#ppImp').onclick = async () => { const picks = [...document.querySelectorAll('.ppPick')].map(s => [rows[+s.dataset.i].p, s.value]).filter(([,id]) => id);
+    if (!picks.length) return toast('Nothing selected'); const dup = picks.map(x=>x[1]).filter((v,i,a)=>a.indexOf(v)!==i); if (dup.length) return toast('Two sheets point to the same deal – fix it first');
+    $('#ppImp').disabled = true; const msg = t => $('#ppMsg').textContent = t;
+    let fileRef = null; try { msg('Storing the file…'); const u = await S.assets.upload(file, {type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); fileRef = {id:u.id, name:file.name}; } catch(e){}
+    let n = 0; for (const [p, id] of picks) { msg(`Saving ${++n}/${picks.length}…`);
+      if (!(await saveDealPatch(id, {plan:{client:p.client, unitText:p.unit?p.unitText:p.unitText, sheet:p.sheet, price:p.price, rows:p.rows, file:fileRef?{...fileRef, sheet:p.sheet}:null, uploadedAt:new Date().toISOString(), by:meName()}}))) { $('#ppImp').disabled = false; return msg('Stopped – the rest were not saved.'); } }
+    toast(`${plural(picks.length,'payment plan')} imported`); ppClose(); render(); };
 }
 
 /* ---------- client payments ---------- */
@@ -1277,7 +1450,7 @@ const arPct = v => `${+(v*100).toFixed(2)}%`;
 function prRows(r){
   const rows = [];
   for (const it of r.items) { const part = it.pct < 0.9999 ? ` – صرف ${+(it.pct*100).toFixed(1)}%` : '', where = `وحدة ${it.unit}${it.building?' – مبنى '+it.building:''}`;
-    if (it.com) rows.push([`عمولة ${where}${it.client?' – العميل: '+it.client:''} – ${fm(it.price)} × ${arPct(it.rate)} = ${fm(it.com)}${it.tax?` – خصم 5% (${fm(it.tax)})`:it.exempt?' – معفاة من الخصم':''}${part}`, it.comAmt ?? (it.com - it.tax)*it.pct]);
+    if (it.com) rows.push([`عمولة ${where}${it.client?' – العميل: '+it.client:''} – ${fm(it.price)} × ${arPct(it.rate)} = ${fm(it.com)}${it.tax?` – خصم 5% (${fm(it.tax)})`:it.exempt?' – معفاة من الخصم':''}${it.settle?` – تسوية لصالح العميل (${fm(it.settle)})`:''}${part}`, it.comAmt ?? (it.com - it.tax)*it.pct]);
     if (it.inc) rows.push([`انسنتف ${where} – ${fm(it.price)} × ${arPct(it.irate)}${part}`, it.incAmt ?? it.inc*it.pct]); }
   return rows;
 }
@@ -1334,7 +1507,7 @@ function prDialog(broker){
   <div class="scroll"><table><thead><tr><th></th><th>Unit</th><th>Client</th><th>Status</th><th>Eligible</th><th class="r">Net commission</th><th class="r">Incentive</th><th class="r">Available</th><th class="r">Pay % of net due</th><th class="r">This request</th></tr></thead><tbody>
   ${L.map(({l,avail},i)=>`<tr><td><input type="checkbox" class="chk prChk" data-i="${i}" ${l.ok?'checked':''} aria-label="Include unit ${esc(l.deal.unit)}"></td><td><b>${esc(l.deal.building||'')} ${esc(l.deal.unit)}</b></td><td>${esc(nameOf(l.deal))}</td><td>${esc(l.deal.status)}</td>
     <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
-    <td class="r">${fm(l.com-l.tax)}${l.tax?`<div class="small mute">after 5% (${fm(l.tax)})</div>`:l.com?'<div class="small mute">exempt</div>':''}</td><td class="r">${fm(l.inc)}</td><td class="r">${fm(avail)}${l.pdPct>0.0005?`<div class="small mute">${+(l.pdPct*100).toFixed(1)}% already paid</div>`:''}${avail < l.out-0.5?'<div class="small mute">part already requested</div>':''}</td>
+    <td class="r">${fm(Math.max(0,l.com-l.tax-l.settle))}${l.tax?`<div class="small mute">after 5% (${fm(l.tax)})</div>`:l.com?'<div class="small mute">exempt</div>':''}${l.settle?`<div class="small" style="color:var(--bad)">settlement −${fm(l.settle)}</div>`:''}</td><td class="r">${fm(l.inc)}</td><td class="r">${fm(avail)}${l.pdPct>0.0005?`<div class="small mute">${+(l.pdPct*100).toFixed(1)}% already paid</div>`:''}${avail < l.out-0.5?'<div class="small mute">part already requested</div>':''}</td>
     <td class="r"><input class="prPct" data-i="${i}" inputmode="decimal" style="width:72px;text-align:right" value="${+(avail/l.due*100).toFixed(2)}"></td><td class="r"><b class="prAmt" data-i="${i}"></b></td></tr>`).join('')}
   </tbody></table></div>
   <div style="display:flex;justify-content:flex-end;gap:24px;align-items:baseline;margin:12px 4px"><span id="prCount" class="small mute"></span><span>Total of this request <b id="prTot" style="font-size:20px;color:var(--navy,#0F5B8E)"></b> EGP</span></div>
@@ -1356,9 +1529,9 @@ function prDialog(broker){
   document.querySelectorAll('.prChk,.prPct').forEach(e => e.oninput = e.onchange = upd); upd();
   $('#prGo').onclick = async () => { const S_ = pick().filter(x=>x.on && x.amt > 0.5); if (!S_.length) return toast('Tick at least one unit');
     const b = $('#prGo'); b.disabled = true;
-    const items = S_.map(({l, amt}) => { const d = l.deal, f = amt / l.due, comAmt = Math.round((l.com - l.tax)*f), incAmt = Math.round(l.inc*f);
+    const items = S_.map(({l, amt}) => { const d = l.deal, f = amt / l.due, comAmt = Math.round(Math.max(0, l.com - l.tax - l.settle)*f), incAmt = Math.round(l.inc*f);
       return {comAmt, incAmt, deal:d.id, key:l.key, unit:d.unit, building:d.building||'', client:nameOf(d), project:d.project||'', price:num(d.selling_price), rate:num(d.broker_com), irate:num(d.broker_inc),
-        com:l.com, tax:l.tax, inc:l.inc, exempt:!l.taxed && l.com>0, pct:f, amt:comAmt+incAmt, early:!l.ok}; });
+        com:l.com, tax:l.tax, settle:l.settle, inc:l.inc, exempt:!l.taxed && l.com>0, pct:f, amt:comAmt+incAmt, early:!l.ok}; });
     const id = 'PR' + Date.now().toString(36), r = {no, broker, date:$('#pr_date').value||todayISO(), dept:PR_DEPT, project:$('#pr_proj').value, notes:$('#pr_notes').value.trim(),
       items, status:'pending', by:S.me?S.me.email:'', byName:$('#pr_by').value.trim(), createdAt:new Date().toISOString()};
     if (!(await save('payreqs/'+id, r))) { b.disabled = false; return; }
@@ -1635,6 +1808,8 @@ function policyView(){
   </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>
   <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
   <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
+  ${can('plans') ? `<div class="card" style="max-width:820px;margin-top:16px"><h3>Payment plans</h3><p class="small mute" style="margin-top:0">Each deal has its own <b>Upload payment plan</b>. Use this only for a workbook from accounts with many clients' sheets – the system splits it and matches each sheet to its deal for you to check.</p>
+    <label class="btn amb" style="display:inline-flex;align-items:center;cursor:pointer">Import combined workbook<input type="file" id="ppWb" accept=".xlsx,.xls" style="display:none"></label></div>` : ''}
   ${payConvertCard()}
   <div class="card" style="max-width:820px;margin-top:16px"><h3>Backup &amp; restore</h3>
   <p class="small mute">A backup is one file with every deal, client (with their documents), team member, broker and the policy. Use it to keep a copy or to move the system to another place.</p>
@@ -1697,7 +1872,7 @@ const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()
 const bind = {
   clients(){ const q=$('#cQ'); q.oninput=()=>{S.cq=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#cQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newCli').onclick=()=>clientForm(); document.querySelectorAll('tr.cli').forEach(tr=>tr.onclick=()=>clientForm(S.clients.find(c=>c.id===tr.dataset.id))); },
-  dashboard(){ onF(); $('#rptBtn').onclick = reportOpen; document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
+  dashboard(){ onF(); $('#rptBtn').onclick = reportOpen; document.querySelectorAll('.tenRow').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id))); document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
   deals(){ onF(); const q=$('#fQ'); q.oninput=()=>{S.f.q=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newDeal').onclick=()=>dealForm();
     document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
@@ -1718,7 +1893,7 @@ const bind = {
     $('#addB').onclick=()=>brokerForm(); document.querySelectorAll('.editB').forEach(b=>b.onclick=()=>brokerForm(S.brokers.find(x=>x.id===b.dataset.id))); },
   users: bindUsers,
   reports: bindReports,
-  policy(){ bindBackup(); bindPayConvert();
+  policy(){ bindBackup(); bindPayConvert(); { const w = $('#ppWb'); if (w) w.onchange = () => { if (w.files[0]) ppImportWorkbook(w.files[0]); w.value = ''; }; }
     const opsRm = () => document.querySelectorAll('.opsRm').forEach(b => b.onclick = () => b.closest('tr').remove()); opsRm();
     $('#opsAdd').onclick = () => { const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="pol_on" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="0" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td>'; $('#opsBody').appendChild(tr); opsRm(); tr.querySelector('input').focus(); };
     $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),

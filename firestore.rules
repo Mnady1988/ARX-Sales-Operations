@@ -20,7 +20,8 @@ service cloud.firestore {
       allow update: if can('deals_edit') || can('backup')
         || (can('commissions_pay') && only(['paid', 'payouts']))
         || (can('clients_edit') && only(['client', 'client_id']))
-        || (can('contract_stage') && only(['contract']));
+        || (can('contract_stage') && only(['contract']))
+        || (can('plans') && only(['plan', 'settlement']));
       allow delete: if can('deals_delete') || can('backup');
     }
     match /clients/{id} {
@@ -30,12 +31,12 @@ service cloud.firestore {
     }
     match /files/{id} {
       allow read: if can('clients_view') || can('deals_view') || can('backup');
-      allow create, update: if can('clients_edit') || can('payments_add') || can('backup');
-      allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('backup');
+      allow create, update: if can('clients_edit') || can('payments_add') || can('plans') || can('backup');
+      allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('plans') || can('backup');
       match /parts/{p} {
         allow read: if can('clients_view') || can('deals_view') || can('backup');
-        allow create, update: if can('clients_edit') || can('payments_add') || can('backup');
-        allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('backup');
+        allow create, update: if can('clients_edit') || can('payments_add') || can('plans') || can('backup');
+        allow delete: if can('clients_edit') || can('clients_delete') || can('payments_edit') || can('plans') || can('backup');
       }
     }
     match /people/{id} {
