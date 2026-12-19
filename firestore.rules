@@ -21,7 +21,7 @@ service cloud.firestore {
         || (can('commissions_pay') && only(['paid', 'payouts']))
         || (can('clients_edit') && only(['client', 'client_id']))
         || (can('contract_stage') && only(['contract']))
-        || (can('plans') && only(['plan', 'settlement']));
+        || (can('plans') && only(['plan']));
       allow delete: if can('deals_delete') || can('backup');
     }
     match /clients/{id} {

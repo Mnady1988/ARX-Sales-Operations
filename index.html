@@ -245,7 +245,7 @@ const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{dea
 /* ---------- users & permissions ---------- */
 const PERMS = [
   ['Dashboard', [['dashboard','See the dashboard'],['reports','Reports: build, save & export (PDF / Excel)']]],
-  ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages'],['plans','Payment plans & broker settlements']]],
+  ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages'],['plans','Upload payment plans (settlements are owner only)']]],
   ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients'],['payments_add','Record client payments'],['payments_edit','Edit, move & delete client payments']]],
   ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
   ['Team', [['team_view','See team & brokers'],['team_edit','Add, edit & import team and brokers']]],
@@ -270,7 +270,7 @@ function gate(){
     f.querySelectorAll('button').forEach(b => { if (!keep.includes(b.id)) b.style.display = 'none'; }); };
   document.querySelectorAll('#nav a').forEach(a => { const t = a.getAttribute('href').slice(1); a.style.display = TABS[t] && TABS[t]() ? '' : 'none'; });
   hide('#newDeal,#cNewDeal', can('deals_edit')); lock('#dForm', can('deals_edit'), ['dPrint','dDel','dDelY']);
-  hide('#dDel', can('deals_delete')); hide('.payNew,.payAssign', can('payments_add')); hide('.payEdit', can('payments_edit')); hide('.ppAct', can('plans')); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
+  hide('#dDel', can('deals_delete')); hide('.payNew,.payAssign', can('payments_add')); hide('.payEdit', can('payments_edit')); hide('.ppAct', can('plans')); hide('.stAct', !!(S.me ? S.me.role==='owner' : true)); hide('#rptBtn', can('reports')); hide('.ctAct', can('contract_stage')); hide('#dPrint', can('print'));
   hide('#newCli', can('clients_edit')); lock('#cForm', can('clients_edit'), ['cDel','cDelY']); hide('#cDel', can('clients_delete'));
   if (!can('clients_edit')) { const f = $('#docFile'); if (f) f.closest('label').style.display = 'none'; hide('#docKind,#docMsg,.docDel', false); }
   hide('.payBtn,.payDel,.prNew,.prPaid,.prCancel', can('commissions_pay'));
@@ -1226,14 +1226,14 @@ function ppPreview(d, L, pick, file){
 function settleBlock(d){
   const st = d.settlement || null, l = allLines().find(x => x.deal.id===d.id && x.role==='broker'), net = l ? l.com - l.tax : 0;
   return `<div class="card" style="margin-top:14px;background:var(--soft)"><div class="bar" style="margin-bottom:6px"><div><h3 style="margin:0">Settlement</h3><span class="small mute">Part of ${esc(d.broker)}'s net commission goes towards the client's dues · counts towards 10% from the agreement date</span></div>
-    ${st?`<span class="ppAct"><button class="btn" type="button" id="stEdit">Edit</button></span>`:`<span class="ppAct"><button class="btn amb" type="button" id="stEdit">Add settlement</button></span>`}</div>
+    ${st?`<span class="stAct"><button class="btn" type="button" id="stEdit">Edit</button></span>`:`<span class="stAct"><button class="btn amb" type="button" id="stEdit">Add settlement</button></span>`}</div>
     ${st?`<div class="small" style="line-height:1.8"><b>${fm(st.amount)} EGP</b> from ${esc(st.broker||d.broker)} · agreed on <b>${fd(st.date)}</b>${st.file?` · <a class="assetlink" data-asset="${esc(st.file.id)}" data-name="${esc(st.file.name)}" href="/_blob/${encodeURIComponent(st.file.id)}" target="_blank" rel="noopener">📎 ${esc(st.file.name)}</a>`:''}${st.notes?`<br>${esc(st.notes)}`:''}<br>
       ${l?`${esc(d.broker)} commission ${fm(l.com)}${l.tax?` − 5% tax ${fm(l.tax)}`:' (exempt)'} = net <b>${fm(net)}</b> → settlement <b style="color:var(--bad)">−${fm(st.amount)}</b> → cash <b>${fm(Math.max(0,net-num(st.amount)))}</b> · incentive ${fm(l.inc)} paid in full`:''}
       ${l && num(st.amount) > net + 1 ? `<div class="note" style="border-color:var(--bad);margin-top:6px">⚠ The settlement is more than the broker's net commission (${fm(net)}).</div>`:''}</div>`:'<p class="small mute" style="margin:0">No settlement on this deal.</p>'}
     <div id="stForm"></div></div>`;
 }
 function bindSettle(d){
-  const b = $('#stEdit'); if (!b) return;
+  const b = $('#stEdit'); if (!b || (S.me && S.me.role!=='owner')) return;
   b.onclick = () => { const st = d.settlement || {}, l = allLines().find(x => x.deal.id===d.id && x.role==='broker');
     $('#stForm').innerHTML = `<div class="form" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
       <label>Amount (EGP)<input id="st_amt" inputmode="decimal" value="${st.amount?num(st.amount):''}" placeholder="${l?'net commission '+fm(l.com-l.tax):''}"></label>
