@@ -90,6 +90,26 @@ details.person[open] summary{background:var(--soft)}
 
 /* paid % bar */
 .pbar{min-width:70px}.pbar b{font-size:12.5px}.pbar i{display:block;height:5px;background:#e8edf2;border-radius:3px;margin-top:3px;overflow:hidden}.pbar s{display:block;height:100%;background:var(--ok,#1d7a46)}
+/* notifications */
+.bell{position:relative;width:38px;height:38px;border-radius:10px;border:1px solid #ffffff44;background:#ffffff14;color:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center;margin-left:auto}
+.top nav + .bell{margin-left:0}
+.bell .bdg{position:absolute;top:-6px;right:-7px;background:#E5484D;color:#fff;font:700 11px Inter,sans-serif;border-radius:999px;padding:2px 6px;border:2px solid var(--navy);line-height:1.2}
+#ntPanel{position:fixed;top:64px;right:max(3vw,14px);width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 84px);display:flex;flex-direction:column;background:#fff;color:var(--ink,#1F2A36);border-radius:14px;box-shadow:0 14px 44px #0b1f3340;border:1px solid var(--line);z-index:60;overflow:hidden}
+#ntPanel .nth{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line)}
+#ntPanel .nth b{font-size:16px;color:var(--navy)}
+#ntPanel .ntf{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line)}
+#ntPanel .ntf button{font:inherit;font-size:11.5px;padding:4px 10px;border-radius:999px;border:0;background:var(--soft);cursor:pointer;white-space:nowrap}
+#ntPanel .ntf button.on{background:var(--navy);color:#fff}
+#ntPanel .ntl{overflow:auto}
+#ntPanel .nts{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--mute);text-transform:uppercase;padding:10px 16px 4px}
+#ntPanel .nti{display:flex;gap:12px;padding:10px 16px;border-bottom:1px solid #f1f3f6;cursor:pointer;align-items:flex-start}
+#ntPanel .nti:hover{background:#f7f9fb} #ntPanel .nti.new{background:#f5f9fd}
+#ntPanel .ntic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:17px;flex:none}
+#ntPanel .ntt{font-size:13.5px;font-weight:600;line-height:1.35}
+#ntPanel .ntdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#E5484D;margin-right:6px;vertical-align:2px}
+#ntPanel .ntb{font-size:12.3px;color:var(--mute);margin-top:2px;line-height:1.4}
+#ntPanel .ntw{font-size:11.5px;color:#94a0ad;margin-top:3px}
+#ntPanel .ntAct{margin-top:6px;min-height:28px;font-size:12px;padding:3px 10px}
 /* payment plan */
 #ppModal{position:fixed;inset:0;z-index:70;background:#0b1f3366;display:none;place-items:center;padding:20px;overflow:auto}
 #ppModal .pmbox{background:#fff;border-radius:14px;box-shadow:0 10px 40px #0004;padding:18px 20px;width:min(1000px,100%);max-height:calc(100vh - 40px);overflow:auto}
@@ -393,6 +413,7 @@ async function start(){
   const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view'), payments:can('clients_view')||can('deals_view')||can('commissions_view')||can('backup')};
     for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
   S.on = {}; subs();
+  if (S.me && S.me.email) db.doc('seen/'+S.me.email).onSnapshot(s => { S.seen = s.exists ? s.data() : {keys:{}}; bellUpdate(); }, ()=>{});
   db.doc('settings/payments').onSnapshot(s => { S.paySet = s.exists ? s.data() : null; render(); }, ()=>{});
   db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
 }
@@ -409,6 +430,7 @@ function route(){ const h=(location.hash||'#dashboard').slice(1); if (TABS[h] &&
 function render(){
   const r = route();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href')==='#'+r));
+  bellUpdate();
   if (!S.loaded.deals) return gate();
   if (!r) { $('#main').innerHTML = '<div class="empty">Your account has no permissions yet. Ask the owner to tick what you need on the Users page.</div>'; gate(); return; }
   $('#main').innerHTML = (r==='policy' ? policyView : VIEWS[r])();
@@ -1120,6 +1142,83 @@ function payForm(btn){
     if (a > l.out + 1) return toast(`That's more than the ${fm(l.out)} EGP left`);
     const pays = [...l.pays.filter(p=>!p.legacy), ...(l.pays.find(p=>p.legacy)?[{amt:l.due, at:l.pays[0].at}]:[]), {amt:a, at:$('#py_date').value||todayISO(), by:meName(), early:!l.ok}];
     if (await savePayouts(l.deal.id, l.key, pays, true)) toast(`Payment of ${fm(a)} EGP saved`); };
+}
+
+/* ---------- notifications (bell) ---------- */
+const NT_DAYS = 7;
+const addDays = (s, n) => { const d = new Date(String(s).slice(0,10)+'T00:00:00Z'); if (isNaN(d)) return ''; d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const NT_TYPES = {ten:['🎯','#e8f0f8','Commission'], soon:['⏰','#fff3dc','Commission'], elig:['✅','#e3f4ea','Commission'], plan:['📄','#fde3e1','Payment plans'], nodate:['⚠','#fff3dc','Payment plans'], prq:['🧾','#eef2f6','Payment requests'], ct:['📑','#fde3e1','Contracts']};
+const nmI = d => '\u2068' + nameOf(d) + '\u2069';
+function notifs(){
+  const out = [], today = todayISO(), L = allLines(), lines = id => L.filter(l => l.deal.id===id);
+  const live = S.deals.filter(d => d.status!=='Cancelled');
+  if (can('commissions_view') || can('deals_view')) for (const d of live) {
+    const t = tenInfo(d), bl = lines(d.id).find(l => l.role==='broker'), who = `${nmI(d)}${bl?' · '+d.broker:''}`;
+    if (t.state==='passed' && !(bl && bl.paid)) out.push({k:`ten|${d.id}|${t.date}`, type:'ten', date:t.date, deal:d.id, title:`10% date reached · ${unitLabel(d)}`, body:`${who} · per the payment plan, 10% was due on ${fd(t.date)}${t.assumed?' (contract date – no date in the plan)':''} – check the collection with accounts`});
+    if (t.state==='upcoming' && t.date <= addDays(today, NT_DAYS)) { const n = Math.round((new Date(t.date+'T00:00:00Z') - new Date(today+'T00:00:00Z'))/864e5);
+      out.push({k:`soon|${d.id}|${t.date}`, type:'soon', date:addDays(t.date, -NT_DAYS) < today ? addDays(t.date,-NT_DAYS) : today, deal:d.id, title:`10% in ${n} day${n===1?'':'s'} · ${unitLabel(d)}`, body:`${who} · due on ${fd(t.date)}${t.hit && t.hit.label ? ' ('+t.hit.label+')' : ''}`}); }
+  }
+  if (can('commissions_view')) for (const d of live) { const Ld = lines(d.id).filter(l => l.ok && l.out > 0.5); if (!Ld.length) continue;
+    const el = eligibility(d), since = [el.from, tenInfo(d).date].filter(Boolean).sort().pop() || today;
+    for (const l of Ld.filter(l => l.role==='broker')) out.push({k:`elig|${d.id}|${l.key}`, type:'elig', date:since, deal:d.id, broker:l.name, title:`Commission now eligible · ${l.name}`, body:`${unitLabel(d)} · ${nmI(d)} · ${fm(l.out)} EGP left to pay${l.settle?' (after settlement)':''}`});
+    const team = Ld.filter(l => l.role!=='broker'); if (team.length) out.push({k:`eligteam|${d.id}`, type:'elig', date:since, deal:d.id, title:`Team commission now eligible · ${unitLabel(d)}`, body:`${nmI(d)} · ${[...new Set(team.map(l=>({sales:'sales',manager:'managers',director:'directors',ops:'operations'})[l.role]))].join(', ')} · ${fm(team.reduce((t,l)=>t+l.out,0))} EGP left to pay`}); }
+  if (can('plans') || can('deals_view')) for (const d of live) {
+    if (!d.plan && ['Contract in Progress','Contracted'].includes(d.status)) out.push({k:`plan|${d.id}`, type:'plan', date:d.contract_date || d.reservation_date || today, deal:d.id, title:`Payment plan needed · ${unitLabel(d)}`, body:`${nmI(d)} · ${d.status} – ask accounts for the payment plan`});
+    if (d.plan && (d.plan.rows||[]).some(r => !r.due && !r.setDue)) out.push({k:`nodate|${d.id}|${d.plan.uploadedAt||''}`, type:'nodate', date:(d.plan.uploadedAt||today).slice(0,10), deal:d.id, title:`Down payment has no date · ${unitLabel(d)}`, body:`${nmI(d)} · using the contract date until you set the right one`, act:'setdate'});
+  }
+  if (can('commissions_view')) for (const r of (S.payreqs||[]).filter(r => r.status==='pending')) { const made = (r.createdAt||r.date||'').slice(0,10), due = addDays(made, NT_DAYS);
+    if (due && due <= today) { const n = Math.round((new Date(today+'T00:00:00Z') - new Date(made+'T00:00:00Z'))/864e5);
+      out.push({k:`prq|${r.id}`, type:'prq', date:due, pr:r.id, broker:r.broker, title:`Payment request ${prNo(r.no)} still pending · ${n} days`, body:`${r.broker} · ${fm((r.items||[]).reduce((t,x)=>t+num(x.amt),0))} EGP · requested ${fd(made)} – confirm it when the money goes out`, act:'confirm'}); } }
+  if (can('deals_view')) for (const d of live.filter(ctLate)) { const i = ctNext(d);
+    out.push({k:`ct|${d.id}|${i}`, type:'ct', date:addDays(today, -(ctSince(d)-LATE_DAYS)), deal:d.id, title:`Contract stuck ${ctSince(d)} days · ${unitLabel(d)}`, body:`${nmI(d)} · ${CWAIT[i].toLowerCase()}`}); }
+  const seen = (S.seen && S.seen.keys) || {};
+  out.forEach(n => n.isNew = !seen[n.k]);
+  const PRI = {elig:0, ten:1, soon:2, prq:3, ct:4, plan:5, nodate:6};
+  return out.filter(n => n.isNew || n.date >= addDays(today, -30)).sort((a,b) => (b.isNew?1:0)-(a.isNew?1:0) || PRI[a.type]-PRI[b.type] || b.date.localeCompare(a.date)).slice(0, 120);
+}
+async function ntSeen(keys){ if (!keys.length) return; S.seen = S.seen || {keys:{}}; const k = {...(S.seen.keys||{})}; const now = new Date().toISOString(); keys.forEach(x => k[x] = now); S.seen = {...S.seen, keys:k};
+  if (S.me && S.me.email) { try { await S.db.doc('seen/'+S.me.email).set({keys:k, updatedAt:now}); } catch(e){} } bellUpdate(); }
+const agoTxt = s => { const n = Math.round((new Date(todayISO()+'T00:00:00Z') - new Date(String(s).slice(0,10)+'T00:00:00Z'))/864e5); return n<=0 ? 'Today' : n===1 ? 'Yesterday' : n < 30 ? `${n} days ago` : fd(s); };
+function bellUpdate(){
+  const b = $('#bell'); if (!b) return; if (!S.loaded.deals) { b.style.display = 'none'; return; }
+  const N = notifs(), n = N.filter(x => x.isNew).length; b.style.display = '';
+  b.querySelector('.bdg').textContent = n > 99 ? '99+' : n; b.querySelector('.bdg').style.display = n ? '' : 'none';
+  b.setAttribute('aria-label', `Notifications – ${n} new`);
+  if ($('#ntPanel')) ntRender(N);
+}
+function ntRender(N){
+  const p = $('#ntPanel'); if (!p) return; N = N || notifs();
+  const cats = ['All', ...new Set(Object.values(NT_TYPES).map(x=>x[2]))], f = S.ntF || 'All', F = N.filter(x => f==='All' || NT_TYPES[x.type][2]===f);
+  const item = x => { const [ic, bg] = NT_TYPES[x.type]; return `<div class="nti ${x.isNew?'new':''}" data-k="${esc(x.k)}" role="button" tabindex="0"><div class="ntic" style="background:${bg}">${ic}</div><div style="min-width:0">
+    <div class="ntt">${x.isNew?'<i class="ntdot"></i>':''}${esc(x.title)}</div><div class="ntb">${esc(x.body)}</div>
+    ${x.type==='elig' && x.broker && can('commissions_pay') ? `<button class="btn amb ntAct" type="button" data-k="${esc(x.k)}" data-a="pr">طلب صرف</button>` : ''}
+    ${x.act==='setdate' && can('plans') ? `<button class="btn ntAct" type="button" data-k="${esc(x.k)}" data-a="open">Set date</button>` : ''}
+    ${x.act==='confirm' && can('commissions_pay') ? `<button class="btn ntAct" type="button" data-k="${esc(x.k)}" data-a="confirm">Confirm paid</button>` : ''}
+    <div class="ntw">${agoTxt(x.date)}</div></div></div>`; };
+  const nw = F.filter(x=>x.isNew), old = F.filter(x=>!x.isNew);
+  p.innerHTML = `<div class="nth"><b>Notifications</b>${N.some(x=>x.isNew)?'<button class="lnk2" type="button" id="ntAll">Mark all as read</button>':''}</div>
+    <div class="ntf">${cats.map(c => { const n = c==='All' ? N.length : N.filter(x=>NT_TYPES[x.type][2]===c).length; return n || c==='All' ? `<button type="button" class="${f===c?'on':''}" data-c="${esc(c)}">${esc(c)} ${n}</button>` : ''; }).join('')}</div>
+    <div class="ntl">${F.length ? (nw.length?`<div class="nts">New</div>${nw.map(item).join('')}`:'') + (old.length?`<div class="nts">Earlier</div>${old.map(item).join('')}`:'') : '<div class="empty" style="padding:30px 16px">Nothing here – you\'re all caught up.</div>'}</div>`;
+  const byK = k => N.find(x => x.k===k);
+  const open = x => { ntSeen([x.k]); ntClose();
+    if (x.type==='prq' || (x.type==='elig' && x.broker)) { S.cm.role = ''; S.cmOpen.add('broker|'+x.broker); location.hash = '#commissions'; render(); return; }
+    const d = S.deals.find(d=>d.id===x.deal); if (d) dealForm(d); };
+  p.querySelectorAll('.nti').forEach(el => { el.onclick = e => { if (e.target.closest('.ntAct')) return; const x = byK(el.dataset.k); if (x) open(x); }; el.onkeydown = e => { if (e.key==='Enter') el.click(); }; });
+  p.querySelectorAll('.ntf button').forEach(b => b.onclick = e => { e.stopPropagation(); S.ntF = b.dataset.c; ntRender(); });
+  const all = $('#ntAll'); if (all) all.onclick = e => { e.stopPropagation(); ntSeen(N.filter(x=>x.isNew).map(x=>x.k)); };
+  p.querySelectorAll('.ntAct').forEach(b => b.onclick = async e => { e.stopPropagation(); const x = byK(b.dataset.k); if (!x) return;
+    if (b.dataset.a==='pr') { ntSeen([x.k]); ntClose(); S.cmOpen.add('broker|'+x.broker); location.hash = '#commissions'; render(); setTimeout(() => prDialog(x.broker), 50); }
+    else if (b.dataset.a==='open') open(x);
+    else if (b.dataset.a==='confirm') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Record the payment'; return; } const r = (S.payreqs||[]).find(r=>r.id===x.pr); if (r) { await prConfirm(r); ntSeen([x.k]); } } });
+}
+const ntClose = () => { const p = $('#ntPanel'); if (p) p.remove(); };
+function bellInit(){
+  if ($('#bell')) return;
+  const b = document.createElement('button'); b.id = 'bell'; b.type = 'button'; b.className = 'bell'; b.style.display = 'none';
+  b.innerHTML = '<span aria-hidden="true">🔔</span><span class="bdg" style="display:none"></span>';
+  $('.top').appendChild(b);
+  b.onclick = e => { e.stopPropagation(); if ($('#ntPanel')) return ntClose(); const p = document.createElement('div'); p.id = 'ntPanel'; p.onclick = ev => ev.stopPropagation(); document.body.appendChild(p); ntRender(); };
+  document.addEventListener('click', ntClose); document.addEventListener('keydown', e => { if (e.key==='Escape') ntClose(); });
 }
 
 /* ---------- payment plans (from accounts) & broker settlements ---------- */
@@ -1905,6 +2004,7 @@ const bind = {
 };
 
 new MutationObserver(gate).observe(document.getElementById('panel'), {childList:true});
+bellInit();
 render(); start();
 }
 </script>
