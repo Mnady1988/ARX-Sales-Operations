@@ -1447,11 +1447,13 @@ const arDate = s => { const d = new Date(String(s)+'T00:00:00Z'); return isNaN(d
 const prNo = n => String(n).padStart(4,'0');
 const prPending = () => { const m = {}; for (const r of (S.payreqs||[])) if (r.status==='pending') for (const it of r.items||[]) { const k = it.deal+'|'+it.key; m[k] = (m[k]||0) + num(it.amt); } return m; };
 const arPct = v => `${+(v*100).toFixed(2)}%`;
+const LTR = x => '\u2066' + x + '\u2069';   // keep Latin codes and sums in place inside an Arabic line
 function prRows(r){
   const rows = [];
-  for (const it of r.items) { const part = it.pct < 0.9999 ? ` – صرف ${+(it.pct*100).toFixed(1)}%` : '', where = `وحدة ${it.unit}${it.building?' – مبنى '+it.building:''}`;
-    if (it.com) rows.push([`عمولة ${where}${it.client?' – العميل: '+it.client:''} – ${fm(it.price)} × ${arPct(it.rate)} = ${fm(it.com)}${it.tax?` – خصم 5% (${fm(it.tax)})`:it.exempt?' – معفاة من الخصم':''}${it.settle?` – تسوية لصالح العميل (${fm(it.settle)})`:''}${part}`, it.comAmt ?? (it.com - it.tax)*it.pct]);
-    if (it.inc) rows.push([`انسنتف ${where} – ${fm(it.price)} × ${arPct(it.irate)}${part}`, it.incAmt ?? it.inc*it.pct]); }
+  for (const it of r.items) { const part = it.pct < 0.9999 ? ` – صرف ${LTR(+(it.pct*100).toFixed(1)+'%')}` : '';
+    const where = `وحدة رقم ${LTR(it.unit)}${it.building?' – مبنى '+LTR(it.building):''}`;
+    if (it.com) rows.push([`عمولة ${where}${it.client?' – العميل: '+it.client:''} – ${LTR(`${fm(it.price)} × ${arPct(it.rate)} = ${fm(it.com)}`)}${it.tax?` – خصم ${LTR('5%')} (${LTR(fm(it.tax))})`:it.exempt?' – معفاة من الخصم':''}${it.settle?` – تسوية لصالح العميل (${LTR(fm(it.settle))})`:''}${part}`, it.comAmt ?? (it.com - it.tax)*it.pct]);
+    if (it.inc) rows.push([`انسنتف ${where} – ${LTR(`${fm(it.price)} × ${arPct(it.irate)}`)}${part}`, it.incAmt ?? it.inc*it.pct]); }
   return rows;
 }
 async function drawPayreq(r){
