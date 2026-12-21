@@ -70,15 +70,25 @@ window.__RPT_IMG = { header: 'report-header.png', footer: 'report-footer.png', m
       if (!s.exists) return auth.signOut().then(() => location.reload());
       me = { email: u.email, ...s.data() }; window.dispatchEvent(new CustomEvent('arx-me', { detail: me }));
     }, () => {});
-    const invite = async email => {
+    const invite = async (email, password) => {
       // a second Firebase instance creates the account so the owner stays signed in
       const sec = firebase.apps.find(x => x.name === 'invite') || firebase.initializeApp(cfg, 'invite');
       const sa = sec.auth(); await sa.setPersistence(firebase.auth.Auth.Persistence.NONE);
+      if (password) {   // the owner sets the password and sends it to the person – no email involved
+        try { await sa.createUserWithEmailAndPassword(email, password); await sa.signOut(); }
+        catch (e) { if (e.code === 'auth/email-already-in-use') { const x = new Error('This email already has an account. Delete it in Firebase → Authentication → Users, then try again.'); x.code = e.code; throw x; } throw e; }
+        return { created: true };
+      }
       const r = new Uint8Array(24); crypto.getRandomValues(r);
       try { await sa.createUserWithEmailAndPassword(email, btoa(String.fromCharCode(...r)) + 'aA1!'); await sa.signOut(); }
       catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; }
       await auth.sendPasswordResetEmail(email);
     };
-    ready({ db: fs, assets, downloads, user: { id: async () => u.uid, me: () => me, invite } });
+    const changePassword = async (current, next) => {
+      const cur = auth.currentUser; if (!cur) throw new Error('Not signed in');
+      await cur.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cur.email, current));
+      await cur.updatePassword(next);
+    };
+    ready({ db: fs, assets, downloads, user: { id: async () => u.uid, me: () => me, invite, changePassword } });
   });
 })();

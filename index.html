@@ -309,7 +309,10 @@ function usersView(){
   <div class="card" style="max-width:900px"><h3>Add a user</h3>
     <form class="form" id="uNew" autocomplete="off"><label>Name<input id="u_name" required></label><label>Work email<input id="u_email" type="email" required></label>
     <label>Start with<select id="u_pre">${Object.entries(PRESETS).filter(([k])=>k!=='none').map(([k,[l]])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
-    <div class="foot wide" style="position:static;margin-top:4px"><button class="btn pri">Add user &amp; email invite</button> <span class="small" id="uMsg"></span></div></form>
+    <label>How they sign in<select id="u_how"><option value="invite">Email them a link to set a password</option><option value="pw">I set the password and send it myself</option></select></label>
+    <label id="u_pw_l" style="display:none">Password (at least 8 characters)<span style="display:flex;gap:6px"><input id="u_pw" type="text" autocomplete="new-password" spellcheck="false" style="flex:1"><button class="btn" type="button" id="u_gen">Generate</button></span></label>
+    <div class="wide" id="u_done"></div>
+    <div class="foot wide" style="position:static;margin-top:4px"><button class="btn pri" id="uGo">Add user &amp; email invite</button> <span class="small" id="uMsg"></span></div></form>
     <p class="small mute" style="margin-bottom:0">They get an email with a link to set their own password, then sign in on this page. Tick or untick any box below at any time – it takes effect on their screen straight away.</p></div>
   <div style="max-width:900px">${L.map(card).join('')}</div>`;
 }
@@ -324,11 +327,24 @@ function bindUsers(){
   document.querySelectorAll('.uInv').forEach(b => b.onclick = async () => { b.disabled = true; try { await S.U.invite(b.dataset.u); toast('Invite email sent to '+b.dataset.u); } catch(e){ toast('Could not send: '+(e.code||e.message)); } b.disabled = false; });
   document.querySelectorAll('.uDel').forEach(b => b.onclick = () => { if (b.dataset.sure) return del('admins/'+b.dataset.u).then(ok => ok && toast('Access removed'));
     b.dataset.sure = 1; b.textContent = 'Sure? They can\'t sign in after this'; });
-  $('#uNew').onsubmit = async e => { e.preventDefault(); const email = $('#u_email').value.trim().toLowerCase(), name = $('#u_name').value.trim(), msg = t => $('#uMsg').textContent = t;
+  const how = () => $('#u_how').value;
+  const genPw = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = new Uint32Array(10); crypto.getRandomValues(r); return [...r].map(x => A[x % A.length]).join('') + '#' + (r[0] % 90 + 10); };
+  $('#u_how').onchange = () => { const pw = how()==='pw'; $('#u_pw_l').style.display = pw ? '' : 'none'; $('#uGo').innerHTML = pw ? 'Add user with this password' : 'Add user &amp; email invite'; if (pw && !$('#u_pw').value) $('#u_pw').value = genPw(); };
+  $('#u_gen').onclick = () => { $('#u_pw').value = genPw(); };
+  $('#uNew').onsubmit = async e => { e.preventDefault(); const email = $('#u_email').value.trim().toLowerCase(), name = $('#u_name').value.trim(), msg = t => $('#uMsg').textContent = t, pw = how()==='pw' ? $('#u_pw').value.trim() : '';
     if (doc(email)) return msg('This email already has access – change its boxes below.');
-    msg('Adding…');
+    if (how()==='pw' && pw.length < 8) return msg('The password needs at least 8 characters.');
+    msg('Adding…'); $('#uGo').disabled = true;
     try { await S.db.doc('admins/'+email).set({name, role:'staff', perms:presetPerms($('#u_pre').value), createdAt:new Date().toISOString()}); }
-    catch(x){ return msg('Could not add: '+x.code); }
+    catch(x){ $('#uGo').disabled = false; return msg('Could not add: '+x.code); }
+    if (pw) {
+      try { await S.U.invite(email, pw); }
+      catch(x){ $('#uGo').disabled = false; return msg(`${name} has access, but the account was not created: ${x.message||x.code}`); }
+      const link = location.origin + location.pathname, txt = `ARX Sales Operations\n${link}\nEmail: ${email}\nPassword: ${pw}\nPlease change your password after you sign in (Change password at the top).`;
+      $('#uMsg').textContent = ''; $('#uGo').disabled = false;
+      $('#u_done').innerHTML = `<div class="note" style="margin:6px 0"><b>${esc(name)} can sign in now.</b> Send them these details, then they can change the password from the 🔑 button at the top.<pre style="white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px">${esc(txt.replace(/\\n/g,'\n'))}</pre><button class="btn" type="button" id="u_copy">Copy sign-in details</button></div>`;
+      $('#u_copy').onclick = async () => { try { await navigator.clipboard.writeText(txt.replace(/\\n/g,'\n')); toast('Copied'); } catch(x){ toast('Select the text and copy it'); } };
+      return; }
     try { await S.U.invite(email); toast(`${name} added – invite sent to ${email}`); }
     catch(x){ toast(`${name} added, but the invite email failed (${x.code||x.message}). Use "Resend invite".`); } };
 }
@@ -403,7 +419,7 @@ async function start(){
   S.dl = await claude.use('downloads'); S.assets = await claude.use('assets');
   if (!db) { $('#main').innerHTML = '<div class="empty">The database isn\'t available in this view. Open the system from your Claude account to see and edit deals.</div>'; return; }
   S.db = db;
-  S.U = await claude.use('user'); S.me = S.U && S.U.me ? S.U.me() : null;
+  S.U = await claude.use('user'); S.me = S.U && S.U.me ? S.U.me() : null; pwInit();
   window.addEventListener('arx-me', e => { S.me = e.detail; subs(); render(); });
   const timer = setTimeout(()=>{ if(!S.loaded.deals) $('#main').innerHTML='<div class="empty">Still waiting for the database… check your connection.</div>'; },10000);
   const sub = (path, key) => db.collection(path).onSnapshot(snap => {
@@ -1212,6 +1228,23 @@ function ntRender(N){
     else if (b.dataset.a==='confirm') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Record the payment'; return; } const r = (S.payreqs||[]).find(r=>r.id===x.pr); if (r) { await prConfirm(r); ntSeen([x.k]); } } });
 }
 const ntClose = () => { const p = $('#ntPanel'); if (p) p.remove(); };
+function pwInit(){
+  if ($('#pwBtn') || !S.U || !S.U.changePassword) return;
+  const b = document.createElement('button'); b.id = 'pwBtn'; b.type = 'button'; b.className = 'bell'; b.title = 'Change password'; b.setAttribute('aria-label','Change password'); b.innerHTML = '<span aria-hidden="true">🔑</span>';
+  const bell = $('#bell'); bell ? bell.after(b) : $('.top').appendChild(b);
+  b.onclick = () => { ppModalShell(`<div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Change password</h2><button class="btn" type="button" id="cpX">Close</button></div>
+    <form class="form" id="cpF" style="grid-template-columns:1fr;max-width:380px" autocomplete="off">
+      <label>Current password<input type="password" id="cp_old" autocomplete="current-password" required></label>
+      <label>New password (at least 8 characters)<input type="password" id="cp_new" autocomplete="new-password" required></label>
+      <label>New password again<input type="password" id="cp_new2" autocomplete="new-password" required></label>
+      <div class="foot" style="position:static"><button class="btn pri" id="cpGo">Change password</button><span class="small" id="cpMsg" style="color:var(--bad)"></span></div></form>`);
+    $('#cpX').onclick = ppClose;
+    $('#cpF').onsubmit = async e => { e.preventDefault(); const m = t => $('#cpMsg').textContent = t, a = $('#cp_new').value;
+      if (a.length < 8) return m('At least 8 characters.'); if (a !== $('#cp_new2').value) return m('The two new passwords are different.');
+      $('#cpGo').disabled = true; m('');
+      try { await S.U.changePassword($('#cp_old').value, a); ppClose(); toast('Password changed'); }
+      catch(x){ $('#cpGo').disabled = false; m({'auth/wrong-password':'The current password is wrong.','auth/invalid-credential':'The current password is wrong.','auth/invalid-login-credentials':'The current password is wrong.','auth/too-many-requests':'Too many tries – wait a few minutes.','auth/weak-password':'Choose a stronger password.'}[x.code] || ('Could not change it: '+(x.code||x.message))); } }; };
+}
 function bellInit(){
   if ($('#bell')) return;
   const b = document.createElement('button'); b.id = 'bell'; b.type = 'button'; b.className = 'bell'; b.style.display = 'none';
@@ -1248,7 +1281,45 @@ function ppParseSheet(ws, sheetName){
 const arNorm = s => String(s||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/^ا\s*\.\s*/,'').replace(/[^\u0600-\u06FFa-z ]/gi,' ').trim().split(/\s+/).slice(0,2).join(' ').toLowerCase();
 const ppSameClient = (p, d) => { const a = arNorm(p.client), b = arNorm(nameOf(d)); return !a || !b || a===b || a.split(' ')[0]===b.split(' ')[0] && (a.includes(b.split(' ')[1]||'') || b.includes(a.split(' ')[1]||'')); };
 const ppMatch = p => { const c = S.deals.filter(d => normB(d.building)===normB(p.building) && normU(d.unit)===normU(p.unit)); return c.find(d=>d.status!=='Cancelled') || c[0] || null; };
-async function ppReadFile(file){ await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function ppParsePdf(file){
+  await loadScript(PDFJS+'pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS+'pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise, out = [];
+  for (let pn = 1; pn <= pdf.numPages; pn++) {
+    const tc = await (await pdf.getPage(pn)).getTextContent();
+    const I = tc.items.filter(i => i.str && i.str.trim()).map(i => ({s:i.str.normalize('NFKC').trim(), x:i.transform[4], y:i.transform[5], c:i.transform[4]+(i.width||0)/2}));
+    const H = I.find(i => /ستحق/.test(i.s)); if (!H) continue;
+    const near = (re) => I.filter(i => Math.abs(i.y-H.y) < 3 && re.test(i.s))[0];
+    const col = {due:H.c, label:(near(/بيان/)||{}).c, amt:(near(/قيم/)||{}).c, pay:(near(/سداد/)||{}).c, paid:(near(/مدفوع/)||{}).c, note:(near(/حظات/)||{}).c};
+    const colOf = i => Object.entries(col).filter(([,v]) => v!=null).sort((a,b) => Math.abs(a[1]-i.c) - Math.abs(b[1]-i.c))[0][0];
+    const groups = []; for (const it of I.slice().sort((a,b) => b.y-a.y)) { const g = groups.find(g => Math.abs(g.y-it.y) < 3); g ? g.items.push(it) : groups.push({y:it.y, items:[it]}); }
+    const txt = g => g.items.slice().sort((a,b) => b.x-a.x).map(i=>i.s).join(' ');
+    const numOf = s => { const m = String(s).replace(/,/g,'').match(/^\d+(\.\d+)?$/); return m ? +m[0] : null; };
+    const iso = s => { const m = String(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : ''; };
+    let client = '', unitText = '', price = null;
+    for (const g of groups.filter(g => g.y > H.y + 3)) { const t = txt(g);
+      if (!client && /(^|\s)ا\s*\.\s*\S/.test(t)) client = t.replace(/.*?ا\s*\.\s*/,'').trim();
+      if (!unitText && /[A-Z]\s*\d\s*\/\s*\d/i.test(t)) { const uh = I.find(i => /^الوحد/.test(i.s)); const keep = uh ? g.items.filter(i => Math.abs(i.c - uh.c) < 170) : g.items; unitText = keep.slice().sort((a,b) => b.x-a.x).map(i=>i.s).join(' ').trim() || t; }
+      if (price===null && /بدون/.test(t) && /ثمن/.test(t)) { const n = g.items.map(i=>numOf(i.s)).filter(v=>v!==null).sort((a,b)=>b-a)[0]; if (n) price = n; } }
+    const rows = [];
+    for (const g of groups.filter(g => g.y < H.y - 3)) { if (/جم/.test(txt(g))) break;
+      let due = '', amt = null; const lab = [];
+      for (const it of g.items) { const c = colOf(it);
+        if (c==='due' && iso(it.s)) due = iso(it.s); else if (c==='amt' && numOf(it.s)!==null) amt = numOf(it.s); else if (c==='label') lab.push(it); }
+      const label = lab.sort((a,b) => b.x-a.x).map(i=>i.s).join(' ').trim();
+      if (/صيان/.test(label)) continue;
+      if (amt && amt > 0) rows.push({due, label: label || 'دفعة', amount: amt}); }
+    const b = unitText.match(/([A-Z])\s*[’'`]?\s*(\d)\s*\/\s*(\d)/i), rest = b ? unitText.replace(b[0],' ') : unitText, u = rest.match(/\b(G\d{1,2}|\d{3})\b/i);
+    if (!price && rows.length) price = rows.reduce((t,r)=>t+r.amount,0);
+    if (rows.length) out.push({sheet:`${file.name}${pdf.numPages>1?' · page '+pn:''}`, client, unitText, building: b ? `${b[1].toUpperCase()}${b[2]}/${b[3]}` : '', unit: u ? u[1].toUpperCase() : '', price, rows, ok:true});
+  }
+  return out;
+}
+const ppGap = p => { const t = (p.rows||[]).reduce((a,r)=>a+num(r.amount),0), pr = num(p.price); return pr && Math.abs(t-pr) > 1 ? t - pr : 0; };
+const ppGapTxt = p => { const g = ppGap(p); return g ? `The installments add up to ${fm(g+num(p.price))}, which is ${fm(Math.abs(g))} ${g<0?'less':'more'} than the unit price ${fm(p.price)}${g<0?' – an installment may be missing from the plan':''}.` : ''; };
+async function ppReadFile(file){
+  if (/\.pdf$/i.test(file.name) || file.type==='application/pdf') return ppParsePdf(file);
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   const wb = XLSX.read(await file.arrayBuffer(), {type:'array'}); return wb.SheetNames.map(n => ppParseSheet(wb.Sheets[n], n)).filter(p => p.ok); }
 function planCalc(d){
   const P = d.plan, S_ = d.settlement && num(d.settlement.amount) > 0 ? d.settlement : null;
@@ -1282,14 +1353,14 @@ function dealPlanSection(d){
   const pc = planCalc(d), sp = num(d.selling_price), brk = d.broker && d.channel!=='Direct';
   const banner = !d.plan ? '' : !pc.date10 ? `<div class="note" style="border-color:var(--bad)">This payment plan never reaches 10% of the selling price.</div>`
     : `<div class="ppban"><span>🎯 10% is due on</span><b>${fd(pc.date10)}</b><span class="small" style="opacity:.9">${pc.hit.assumed?'⚠ from the contract date – the plan has no date for this row · ':''}${pc.plain&&pc.plain!==pc.date10?`with the settlement · from the plan alone ${fd(pc.plain)}`:pc.date10<=todayISO()?'date passed – check the collection with accounts':''}</span></div>`;
-  const warn = d.plan && pc && Math.abs(num(d.plan.price) - sp) > 1 ? `<div class="note">The price in the accounts sheet (${fm(d.plan.price)}) is different from the selling price on the deal (${fm(sp)}).</div>` : '';
+  const warn = (d.plan && pc && Math.abs(num(d.plan.price) - sp) > 1 ? `<div class="note">The price in the accounts sheet (${fm(d.plan.price)}) is different from the selling price on the deal (${fm(sp)}).</div>` : '') + (d.plan && ppGap(d.plan) ? `<div class="note" style="border-color:var(--bad)">⚠ ${ppGapTxt(d.plan)}</div>` : '');
   box.innerHTML = `<div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">Payment plan</h3><span class="small mute">${d.plan?`From accounts · ${esc(d.plan.client||'')} · ${esc(d.plan.unitText||'')}`:'Upload the client\'s payment plan sheet from accounts'}</span></div>
     <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.plan&&d.plan.file?`<a class="assetlink small" data-asset="${esc(d.plan.file.id)}" data-name="${esc(d.plan.file.name)}" href="/_blob/${encodeURIComponent(d.plan.file.id)}" target="_blank" rel="noopener">📄 ${esc(d.plan.file.name)}</a><span class="small mute">${fd((d.plan.uploadedAt||'').slice(0,10))}</span>`:''}
-    <label class="btn amb ppAct" style="display:inline-flex;align-items:center;cursor:pointer">${d.plan?'Upload new version':'Upload payment plan'}<input type="file" id="ppFile" accept=".xlsx,.xls" style="display:none"></label></span></div>
+    <label class="btn amb ppAct" style="display:inline-flex;align-items:center;cursor:pointer">${d.plan?'Upload new version':'Upload payment plan'}<input type="file" id="ppFile" accept=".xlsx,.xls,.pdf" style="display:none"></label></span></div>
     ${banner}${warn}${pc ? ppRowsTable(d, pc, true) : ''}
     ${brk ? settleBlock(d) : ''}`;
   const f = $('#ppFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; let L;
-    try { L = await ppReadFile(file); } catch(e){ return toast('Could not read this file – is it the Excel sheet from accounts?'); }
+    try { L = await ppReadFile(file); } catch(e){ return toast('Could not read this file – it should be the Excel sheet or the PDF from accounts.'); }
     if (!L.length) return toast('No payment plan found in this file.');
     const pick = L.find(p => { const m = ppMatch(p); return m && m.id===d.id; }) || (L.length===1 ? L[0] : null);
     ppPreview(d, L, pick, file); };
@@ -1301,7 +1372,7 @@ function dealPlanSection(d){
 function ppPreview(d, L, pick, file){
   const show = p => { const fake = {...d, plan:{...p, rows:p.rows}}, pc = planCalc(fake), m = ppMatch(p), sp = num(d.selling_price);
     const warns = [!ppSameClient(p, d) ? `The client in the sheet (${esc(p.client)}) is not the client on this deal (${esc(nameOf(d))}).` : '', m && m.id!==d.id ? `This sheet looks like unit ${esc(unitLabel(m))} (${esc(nameOf(m))}), not this deal.` : '', !m ? `Couldn't find unit "${esc(p.unitText)}" in the system – check it's the right sheet.` : '',
-      Math.abs(num(p.price)-sp) > 1 ? `Price in the sheet ${fm(p.price)} ≠ selling price on the deal ${fm(sp)}.` : ''].filter(Boolean);
+      Math.abs(num(p.price)-sp) > 1 ? `Price in the sheet ${fm(p.price)} ≠ selling price on the deal ${fm(sp)}.` : '', ppGapTxt(p)].filter(Boolean);
     return `${warns.map(w=>`<div class="note" style="border-color:var(--bad)">⚠ ${w}</div>`).join('')}
       <p class="small" style="margin:6px 0"><b>${esc(p.client)}</b> · ${esc(p.unitText)} · price ${fm(p.price)} · ${plural(p.rows.length,'row')}</p>
       ${pc && pc.date10 ? `<div class="ppban"><span>🎯 10% is due on</span><b>${fd(pc.date10)}</b>${pc.hit.assumed?'<span class="small">⚠ contract date – no date in the plan</span>':''}</div>` : '<div class="note">This plan never reaches 10%.</div>'}
@@ -1372,7 +1443,7 @@ async function ppImportWorkbook(file){
    <p class="small mute">${plural(L.length,'sheet')} found. Check each sheet goes to the right deal, then import. Only due dates and amounts are used.</p>
    <div class="scroll"><table><thead><tr><th>Sheet</th><th>Client in sheet</th><th>Unit in sheet</th><th class="r">Price in sheet</th><th>Goes to deal</th><th>10% due on</th><th></th></tr></thead><tbody>
    ${rows.map(({p,m},i) => { const pc = m ? planCalc({...m, plan:{...p}}) : null, diff = m && Math.abs(num(p.price)-num(m.selling_price)) > 1;
-     return `<tr><td class="small">${esc(p.sheet)}</td><td>${esc(p.client)}</td><td class="small">${esc(p.unitText)}</td><td class="r">${fm(p.price)}${diff?`<div class="small" style="color:var(--bad)">deal: ${fm(num(m.selling_price))}</div>`:''}</td>
+     return `<tr><td class="small">${esc(p.sheet)}</td><td>${esc(p.client)}</td><td class="small">${esc(p.unitText)}</td><td class="r">${fm(p.price)}${diff?`<div class="small" style="color:var(--bad)">deal: ${fm(num(m.selling_price))}</div>`:''}${ppGap(p)?`<div class="small" style="color:var(--bad)">plan ${ppGap(p)<0?'short':'over'} by ${fm(Math.abs(ppGap(p)))}</div>`:''}</td>
        <td><select class="ppPick" data-i="${i}" style="max-width:260px">${opt(m?m.id:'')}</select>${m&&!ppSameClient(p,m)?`<div class="small" style="color:var(--bad);font-weight:600">⚠ client on the deal: ${esc(nameOf(m))}</div>`:''}${m&&m.plan?'<div class="small" style="color:#8a5a00">replaces the current plan</div>':''}</td>
        <td class="small">${pc&&pc.date10?fd(pc.date10)+(pc.hit.assumed?' ⚠':''):'—'}</td><td>${m?'':'<span class="pill" style="background:#fde3e1;color:#9b1c13">Not matched</span>'}</td></tr>`; }).join('')}
    </tbody></table></div>
@@ -1909,7 +1980,7 @@ function policyView(){
   </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>
   <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
   <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
-  ${can('plans') ? `<div class="card" style="max-width:820px;margin-top:16px"><h3>Payment plans</h3><p class="small mute" style="margin-top:0">Each deal has its own <b>Upload payment plan</b>. Use this only for a workbook from accounts with many clients' sheets – the system splits it and matches each sheet to its deal for you to check.</p>
+  ${can('plans') ? `<div class="card" style="max-width:820px;margin-top:16px"><h3>Payment plans</h3><p class="small mute" style="margin-top:0">Each deal has its own <b>Upload payment plan</b> (Excel or PDF). Use this only for a workbook from accounts with many clients' sheets – the system splits it and matches each sheet to its deal for you to check.</p>
     <label class="btn amb" style="display:inline-flex;align-items:center;cursor:pointer">Import combined workbook<input type="file" id="ppWb" accept=".xlsx,.xls" style="display:none"></label></div>` : ''}
   ${payConvertCard()}
   <div class="card" style="max-width:820px;margin-top:16px"><h3>Backup &amp; restore</h3>
