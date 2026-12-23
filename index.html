@@ -1656,7 +1656,22 @@ async function drawPayreq(r){
     return c;
   });
 }
+// a pending request follows the current figures (tax exemption, settlement, rates); a paid one stays as it was paid
+async function prRefresh(r){
+  if (!r || r.status!=='pending') return r;
+  const L = allLines(); let changed = false;
+  const items = (r.items||[]).map(it => { const l = L.find(x => x.deal.id===it.deal && x.key===it.key); if (!l) return it;
+    const f = it.pct, comAmt = Math.round(Math.max(0, l.com - l.tax - l.settle)*f), incAmt = Math.round(l.inc*f);
+    const nx = {...it, com:l.com, tax:l.tax, settle:l.settle, inc:l.inc, exempt:!l.taxed && l.com>0, rate:num(l.deal.broker_com), irate:num(l.deal.broker_inc), price:num(l.deal.selling_price), comAmt, incAmt, amt:comAmt+incAmt};
+    if (Math.round(nx.amt)!==Math.round(num(it.amt)) || Math.round(nx.tax)!==Math.round(num(it.tax)) || Math.round(nx.settle||0)!==Math.round(num(it.settle)) || nx.exempt!==!!it.exempt) changed = true;
+    return nx; });
+  if (!changed) return r;
+  const {id, ...body} = r, nr = {...body, items, updatedAt:new Date().toISOString(), updatedBy:meName()};
+  if (await save('payreqs/'+id, nr)) { toast(`Request ${prNo(r.no)} updated to the current figures`); return {...nr, id}; }
+  return r;
+}
 async function prDownload(r){
+  r = await prRefresh(r);
   if (!PR_BG) return toast('The payment request form is only available on the online system.');
   let cs; try { cs = await drawPayreq(r); } catch(e){ return toast('Could not load the form template – check your connection.'); }
   try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
@@ -1715,6 +1730,7 @@ function prDialog(broker){
     toast(`Request ${prNo(no)} saved`); await prDownload({...r, id}); closeDrawer(); render(); };
 }
 async function prConfirm(r){
+  r = await prRefresh(r);
   const at = todayISO(), byDeal = {};
   for (const it of r.items) (byDeal[it.deal] = byDeal[it.deal] || []).push(it);
   for (const [dealId, its] of Object.entries(byDeal)) { const d = S.deals.find(x=>x.id===dealId); if (!d) continue;
