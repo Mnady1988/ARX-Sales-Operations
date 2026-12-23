@@ -967,7 +967,7 @@ function dealForm(d){
       <label>Unit code<input id="d_unit" value="${esc(d.unit)}" required></label>
       <label>Floor<input id="d_floor" value="${esc(d.floor)}"></label>
       <label>BUA (m²)<input id="d_bua" inputmode="decimal" value="${esc(d.bua)}"></label>
-      <label>Payment plan<input id="d_plan" value="${esc(d.plan)}"></label>
+      <label>Payment plan<input id="d_plan" value="${esc(planText(d))}"></label>
     </fieldset>
     <fieldset><legend>Price &amp; status</legend>
       <label>List price (EGP)<input id="d_list" inputmode="decimal" value="${d.list_price?fm(d.list_price):''}"></label>
@@ -1050,7 +1050,7 @@ function dealForm(d){
   $('#dPrint').onclick = () => { const x = read(), g = id => ($('#'+id)?.value||'').trim(); x._newcli = {name:x.client, mobile:x.mobile, national_id:g('n_nid'), address:g('n_addr'), email:g('n_email')}; x._partners = readPartners(); x.partners = x._partners.map(p=>p.name); if (!x.unit) return toast('Add the unit code first.'); reservationView(x, d); };
   $('#dForm').onsubmit = async e => { e.preventDefault(); const x = read();
     if (!x.unit || !x.selling_price) return toast('Unit code and selling price are required.');
-    const id = d.id || ('D' + Date.now().toString(36)); delete x.id; delete x._partners; delete x._newcli; x.updatedAt = new Date().toISOString(); x.paid = d.paid || {}; { const live = S.deals.find(o => o.id===d.id); if (live && live.contract) x.contract = live.contract; if (live) { x.paid = live.paid || {}; if (live.payouts) x.payouts = live.payouts; if (live.plan) x.plan = live.plan; if (live.settlement) x.settlement = live.settlement; } }
+    const id = d.id || ('D' + Date.now().toString(36)); delete x.id; delete x._partners; delete x._newcli; x.updatedAt = new Date().toISOString(); x.paid = d.paid || {}; { const live = S.deals.find(o => o.id===d.id); if (live && live.contract) x.contract = live.contract; if (live) { x.paid = live.paid || {}; if (live.payouts) x.payouts = live.payouts; if (ppOf(live)) x.pplan = ppOf(live); if (live.settlement) x.settlement = live.settlement; } }
     if (x.client) { let c = findClient(x.client);
       if (!c) { const cid = 'C' + Date.now().toString(36), g = id => ($('#'+id)?.value||'').trim();
         const nc = {name:x.client, mobile:x.mobile, mobile2:g('n_mobile2'), national_id:g('n_nid'), nationality:g('n_nat'), email:g('n_email'), address:g('n_addr'), docs:[], createdAt:x.updatedAt};
@@ -1179,8 +1179,8 @@ function notifs(){
     for (const l of Ld.filter(l => l.role==='broker')) out.push({k:`elig|${d.id}|${l.key}`, type:'elig', date:since, deal:d.id, broker:l.name, title:`Commission now eligible · ${l.name}`, body:`${unitLabel(d)} · ${nmI(d)} · ${fm(l.out)} EGP left to pay${l.settle?' (after settlement)':''}`});
     const team = Ld.filter(l => l.role!=='broker'); if (team.length) out.push({k:`eligteam|${d.id}`, type:'elig', date:since, deal:d.id, title:`Team commission now eligible · ${unitLabel(d)}`, body:`${nmI(d)} · ${[...new Set(team.map(l=>({sales:'sales',manager:'managers',director:'directors',ops:'operations'})[l.role]))].join(', ')} · ${fm(team.reduce((t,l)=>t+l.out,0))} EGP left to pay`}); }
   if (can('plans') || can('deals_view')) for (const d of live) {
-    if (!d.plan && ['Contract in Progress','Contracted'].includes(d.status)) out.push({k:`plan|${d.id}`, type:'plan', date:d.contract_date || d.reservation_date || today, deal:d.id, title:`Payment plan needed · ${unitLabel(d)}`, body:`${nmI(d)} · ${d.status} – ask accounts for the payment plan`});
-    if (d.plan && (d.plan.rows||[]).some(r => !r.due && !r.setDue)) out.push({k:`nodate|${d.id}|${d.plan.uploadedAt||''}`, type:'nodate', date:(d.plan.uploadedAt||today).slice(0,10), deal:d.id, title:`Down payment has no date · ${unitLabel(d)}`, body:`${nmI(d)} · using the contract date until you set the right one`, act:'setdate'});
+    if (!ppOf(d) && ['Contract in Progress','Contracted'].includes(d.status)) out.push({k:`plan|${d.id}`, type:'plan', date:d.contract_date || d.reservation_date || today, deal:d.id, title:`Payment plan needed · ${unitLabel(d)}`, body:`${nmI(d)} · ${d.status} – ask accounts for the payment plan`});
+    if (ppOf(d) && ppOf(d).rows.some(r => !r.due && !r.setDue)) out.push({k:`nodate|${d.id}|${ppOf(d).uploadedAt||''}`, type:'nodate', date:(ppOf(d).uploadedAt||today).slice(0,10), deal:d.id, title:`Down payment has no date · ${unitLabel(d)}`, body:`${nmI(d)} · using the contract date until you set the right one`, act:'setdate'});
   }
   if (can('commissions_view')) for (const r of (S.payreqs||[]).filter(r => r.status==='pending')) { const made = (r.createdAt||r.date||'').slice(0,10), due = addDays(made, NT_DAYS);
     if (due && due <= today) { const n = Math.round((new Date(today+'T00:00:00Z') - new Date(made+'T00:00:00Z'))/864e5);
@@ -1321,8 +1321,13 @@ async function ppReadFile(file){
   if (/\.pdf$/i.test(file.name) || file.type==='application/pdf') return ppParsePdf(file);
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   const wb = XLSX.read(await file.arrayBuffer(), {type:'array'}); return wb.SheetNames.map(n => ppParseSheet(wb.Sheets[n], n)).filter(p => p.ok); }
+// the accounts payment plan lives in `pplan`; `plan` stays the free-text payment plan typed on the deal.
+// Older uploads were stored in `plan` as an object – read them from there until the deal is saved again.
+const ppOf = d => d && d.pplan && Array.isArray(d.pplan.rows) ? d.pplan : (d && d.plan && typeof d.plan==='object' && Array.isArray(d.plan.rows) ? d.plan : null);
+const planText = d => d && typeof d.plan==='string' ? d.plan : '';
+const ppPatch = (d, pp) => ({pplan: pp, ...(d && d.plan && typeof d.plan==='object' ? {plan:''} : {})});
 function planCalc(d){
-  const P = d.plan, S_ = d.settlement && num(d.settlement.amount) > 0 ? d.settlement : null;
+  const P = ppOf(d), S_ = d.settlement && num(d.settlement.amount) > 0 ? d.settlement : null;
   if (!P || !(P.rows||[]).length) return null;
   const sp = num(d.selling_price) || num(P.price), need = sp*TEN, tol = sp*TEN_TOL, fallback = d.contract_date || d.reservation_date || '';
   const items = P.rows.map((r,i) => ({i, label:r.label, amount:num(r.amount), due: r.setDue || r.due || fallback, assumed: !r.setDue && !r.due, nodate: !r.setDue && !r.due && !fallback}));
@@ -1333,7 +1338,7 @@ function planCalc(d){
   let plain = null; if (S_) { let c2 = 0; for (const it of items.filter(x=>!x.settle)) { c2 += it.amount; if (c2 >= need - tol) { plain = it.due; break; } } }
   return {items, sp, need, date10: hit ? hit.due : '', hit, plain, total: P.rows.reduce((t,r)=>t+num(r.amount),0), assumed: items.some(x=>x.assumed)};
 }
-const tenInfo = d => { const pc = planCalc(d); if (!d.plan) return {state:'none', txt:'No payment plan yet'};
+const tenInfo = d => { const pc = planCalc(d); if (!ppOf(d)) return {state:'none', txt:'No payment plan yet'};
   if (!pc || !pc.date10) return {state:'never', txt:'Payment plan never reaches 10%'};
   return {state: pc.date10 <= todayISO() ? 'passed' : 'upcoming', date: pc.date10, assumed: pc.hit && pc.hit.assumed, txt: `10% is due on ${fd(pc.date10)} (payment plan)`}; };
 async function saveDealPatch(id, patch){ const d = S.deals.find(x=>x.id===id); if (!d) return false; const {id:_, ...body} = d;
@@ -1344,19 +1349,19 @@ const ppClose = () => { const m = $('#ppModal'); if (m) { m.style.display = 'non
 const ppRowsTable = (d, pc, editable) => `<div class="scroll"><table><thead><tr><th>Due date</th><th>Item</th><th class="r">Amount</th><th class="r">% of price</th><th class="r">Cumulative %</th><th></th></tr></thead><tbody>
   ${pc.items.map((it,k) => (k < 8 || it.hit || it.settle || it.assumed) || S.ppAll===d.id ? `<tr class="${it.hit?'pphit':''} ${it.settle?'ppset':''}"><td>${it.due?fd(it.due):'<span style="color:var(--bad)">No date</span>'}${it.assumed?`<div class="small" style="color:#8a5a00">⚠ no date in the plan – ${it.nodate?'set one':'using the contract date'}</div>`:''}</td>
     <td>${esc(it.label)}</td><td class="r">${fm(it.amount)}</td><td class="r">${(it.pct*100).toFixed(1)}%</td><td class="r">${it.hit?`<b>${(it.cpct*100).toFixed(1)}% 🎯</b>`:(it.cpct*100).toFixed(1)+'%'}</td>
-    <td>${it.settle?'<span class="pill" style="background:#e6defc;color:#4b2a9b">Settlement</span>':editable&&(it.assumed||d.plan.rows[it.i].setDue)?`<span class="ppAct"><input type="date" class="ppDue" data-i="${it.i}" value="${esc(d.plan.rows[it.i].setDue||'')}" aria-label="Due date" style="width:140px;font-size:12px;padding:3px 6px"></span>`:''}</td></tr>` : '').join('')}
+    <td>${it.settle?'<span class="pill" style="background:#e6defc;color:#4b2a9b">Settlement</span>':editable&&(it.assumed||ppOf(d).rows[it.i].setDue)?`<span class="ppAct"><input type="date" class="ppDue" data-i="${it.i}" value="${esc(ppOf(d).rows[it.i].setDue||'')}" aria-label="Due date" style="width:140px;font-size:12px;padding:3px 6px"></span>`:''}</td></tr>` : '').join('')}
   ${pc.items.length > 8 && S.ppAll!==d.id ? `<tr><td colspan="6" class="small mute" style="text-align:center">… ${pc.items.length-8} more rows · <button class="lnk2" id="ppAll" type="button">Show all</button></td></tr>`:''}
   </tbody><tfoot><tr><td colspan="2">Total in plan (maintenance deposit left out)</td><td class="r">${fm(pc.total)}</td><td class="r">${pc.sp?(pc.total/pc.sp*100).toFixed(1)+'%':''}</td><td colspan="2"></td></tr></tfoot></table></div>`;
 function dealPlanSection(d){
   const box = $('#dPlanBox'); if (!box) return;
   if (!d.id) { box.innerHTML = '<h3>Payment plan</h3><p class="small mute">Save the deal first, then upload its payment plan from accounts.</p>'; return; }
-  const pc = planCalc(d), sp = num(d.selling_price), brk = d.broker && d.channel!=='Direct';
-  const banner = !d.plan ? '' : !pc.date10 ? `<div class="note" style="border-color:var(--bad)">This payment plan never reaches 10% of the selling price.</div>`
+  const pc = planCalc(d), sp = num(d.selling_price), brk = d.broker && d.channel!=='Direct', PL = ppOf(d);
+  const banner = !PL ? '' : !pc.date10 ? `<div class="note" style="border-color:var(--bad)">This payment plan never reaches 10% of the selling price.</div>`
     : `<div class="ppban"><span>🎯 10% is due on</span><b>${fd(pc.date10)}</b><span class="small" style="opacity:.9">${pc.hit.assumed?'⚠ from the contract date – the plan has no date for this row · ':''}${pc.plain&&pc.plain!==pc.date10?`with the settlement · from the plan alone ${fd(pc.plain)}`:pc.date10<=todayISO()?'date passed – check the collection with accounts':''}</span></div>`;
-  const warn = (d.plan && pc && Math.abs(num(d.plan.price) - sp) > 1 ? `<div class="note">The price in the accounts sheet (${fm(d.plan.price)}) is different from the selling price on the deal (${fm(sp)}).</div>` : '') + (d.plan && ppGap(d.plan) ? `<div class="note" style="border-color:var(--bad)">⚠ ${ppGapTxt(d.plan)}</div>` : '');
-  box.innerHTML = `<div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">Payment plan</h3><span class="small mute">${d.plan?`From accounts · ${esc(d.plan.client||'')} · ${esc(d.plan.unitText||'')}`:'Upload the client\'s payment plan sheet from accounts'}</span></div>
-    <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.plan&&d.plan.file?`<a class="assetlink small" data-asset="${esc(d.plan.file.id)}" data-name="${esc(d.plan.file.name)}" href="/_blob/${encodeURIComponent(d.plan.file.id)}" target="_blank" rel="noopener">📄 ${esc(d.plan.file.name)}</a><span class="small mute">${fd((d.plan.uploadedAt||'').slice(0,10))}</span>`:''}
-    <label class="btn amb ppAct" style="display:inline-flex;align-items:center;cursor:pointer">${d.plan?'Upload new version':'Upload payment plan'}<input type="file" id="ppFile" accept=".xlsx,.xls,.pdf" style="display:none"></label></span></div>
+  const warn = (PL && pc && Math.abs(num(PL.price) - sp) > 1 ? `<div class="note">The price in the accounts sheet (${fm(PL.price)}) is different from the selling price on the deal (${fm(sp)}).</div>` : '') + (PL && ppGap(PL) ? `<div class="note" style="border-color:var(--bad)">⚠ ${ppGapTxt(PL)}</div>` : '');
+  box.innerHTML = `<div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">Payment plan</h3><span class="small mute">${PL?`From accounts · ${esc(PL.client||'')} · ${esc(PL.unitText||'')}`:'Upload the client\'s payment plan sheet from accounts'}</span></div>
+    <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${PL&&PL.file?`<a class="assetlink small" data-asset="${esc(PL.file.id)}" data-name="${esc(PL.file.name)}" href="/_blob/${encodeURIComponent(PL.file.id)}" target="_blank" rel="noopener">📄 ${esc(PL.file.name)}</a><span class="small mute">${fd((PL.uploadedAt||'').slice(0,10))}</span>`:''}
+    <label class="btn amb ppAct" style="display:inline-flex;align-items:center;cursor:pointer">${PL?'Upload new version':'Upload payment plan'}<input type="file" id="ppFile" accept=".xlsx,.xls,.pdf" style="display:none"></label></span></div>
     ${banner}${warn}${pc ? ppRowsTable(d, pc, true) : ''}
     ${brk ? settleBlock(d) : ''}`;
   const f = $('#ppFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; let L;
@@ -1365,12 +1370,12 @@ function dealPlanSection(d){
     const pick = L.find(p => { const m = ppMatch(p); return m && m.id===d.id; }) || (L.length===1 ? L[0] : null);
     ppPreview(d, L, pick, file); };
   const all = $('#ppAll'); if (all) all.onclick = () => { S.ppAll = d.id; dealPlanSection(d); };
-  document.querySelectorAll('.ppDue').forEach(inp => inp.onchange = async () => { const rows = d.plan.rows.map((r,i) => i===+inp.dataset.i ? {...r, setDue: inp.value||''} : r);
-    if (await saveDealPatch(d.id, {plan:{...d.plan, rows}})) { toast('Due date saved'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } });
+  document.querySelectorAll('.ppDue').forEach(inp => inp.onchange = async () => { const rows = PL.rows.map((r,i) => i===+inp.dataset.i ? {...r, setDue: inp.value||''} : r);
+    if (await saveDealPatch(d.id, ppPatch(d, {...PL, rows}))) { toast('Due date saved'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } });
   bindSettle(d); gate();
 }
 function ppPreview(d, L, pick, file){
-  const show = p => { const fake = {...d, plan:{...p, rows:p.rows}}, pc = planCalc(fake), m = ppMatch(p), sp = num(d.selling_price);
+  const show = p => { const fake = {...d, pplan:{...p, rows:p.rows}}, pc = planCalc(fake), m = ppMatch(p), sp = num(d.selling_price);
     const warns = [!ppSameClient(p, d) ? `The client in the sheet (${esc(p.client)}) is not the client on this deal (${esc(nameOf(d))}).` : '', m && m.id!==d.id ? `This sheet looks like unit ${esc(unitLabel(m))} (${esc(nameOf(m))}), not this deal.` : '', !m ? `Couldn't find unit "${esc(p.unitText)}" in the system – check it's the right sheet.` : '',
       Math.abs(num(p.price)-sp) > 1 ? `Price in the sheet ${fm(p.price)} ≠ selling price on the deal ${fm(sp)}.` : '', ppGapTxt(p)].filter(Boolean);
     return `${warns.map(w=>`<div class="note" style="border-color:var(--bad)">⚠ ${w}</div>`).join('')}
@@ -1386,11 +1391,11 @@ function ppPreview(d, L, pick, file){
   const ss = $('#ppSheet'); if (ss) ss.onchange = () => { cur = L[+ss.value]; $('#ppBody').innerHTML = show(cur); $('#ppSave').disabled = false; };
   $('#ppSave').onclick = async () => { if (!cur) return; $('#ppSave').disabled = true;
     let fileRef = null; try { const u = await S.assets.upload(file, {type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); fileRef = {id:u.id, name:file.name}; } catch(e){ toast('The file itself could not be stored – the plan is saved without it.'); }
-    const old = d.plan && d.plan.file;
-    const keep = {}; for (const r of ((d.plan||{}).rows||[])) if (r.setDue && !r.due) keep[r.label+'|'+r.amount] = r.setDue;
+    const old = ppOf(d) && ppOf(d).file;
+    const keep = {}; for (const r of ((ppOf(d)||{}).rows||[])) if (r.setDue && !r.due) keep[r.label+'|'+r.amount] = r.setDue;
     const rowsN = cur.rows.map(r => !r.due && keep[r.label+'|'+r.amount] ? {...r, setDue: keep[r.label+'|'+r.amount]} : r);
     const plan = {client:cur.client, unitText:cur.unitText, sheet:cur.sheet, price:cur.price, rows:rowsN, file:fileRef, uploadedAt:new Date().toISOString(), by:meName()};
-    if (await saveDealPatch(d.id, {plan})) { if (old && old.id && (!fileRef || old.id!==fileRef.id) && !(S.deals.some(x=>x.id!==d.id && x.plan && x.plan.file && x.plan.file.id===old.id))) { try { await S.assets.delete(old.id); } catch(e){} }
+    if (await saveDealPatch(d.id, ppPatch(d, plan))) { if (old && old.id && (!fileRef || old.id!==fileRef.id) && !(S.deals.some(x=>x.id!==d.id && ppOf(x) && ppOf(x).file && ppOf(x).file.id===old.id))) { try { await S.assets.delete(old.id); } catch(e){} }
       toast('Payment plan saved'); ppClose(); dealPlanSection(S.deals.find(x=>x.id===d.id)); } else $('#ppSave').disabled = false; };
 }
 function settleBlock(d){
@@ -1420,7 +1425,7 @@ function bindSettle(d){
       if (await saveDealPatch(d.id, {settlement:null})) { toast('Settlement removed'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } }; };
 }
 function tenCard(){
-  const L = S.deals.filter(d => d.status!=='Cancelled' && (d.plan || ['Contract in Progress','Contracted'].includes(d.status)) && (!S.f.project || d.project===S.f.project));
+  const L = S.deals.filter(d => d.status!=='Cancelled' && (ppOf(d) || ['Contract in Progress','Contracted'].includes(d.status)) && (!S.f.project || d.project===S.f.project));
   if (!L.length) return '';
   const rows = L.map(d => { const t = tenInfo(d), bl = allLines().find(x => x.deal.id===d.id && x.role==='broker'); return {d, t, bl}; })
     .filter(x => !(x.bl && x.bl.paid))
@@ -1442,9 +1447,9 @@ async function ppImportWorkbook(file){
   ppModalShell(`<div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Import payment plans · ${esc(file.name)}</h2><button class="btn" type="button" id="ppX">Close</button></div>
    <p class="small mute">${plural(L.length,'sheet')} found. Check each sheet goes to the right deal, then import. Only due dates and amounts are used.</p>
    <div class="scroll"><table><thead><tr><th>Sheet</th><th>Client in sheet</th><th>Unit in sheet</th><th class="r">Price in sheet</th><th>Goes to deal</th><th>10% due on</th><th></th></tr></thead><tbody>
-   ${rows.map(({p,m},i) => { const pc = m ? planCalc({...m, plan:{...p}}) : null, diff = m && Math.abs(num(p.price)-num(m.selling_price)) > 1;
+   ${rows.map(({p,m},i) => { const pc = m ? planCalc({...m, pplan:{...p}}) : null, diff = m && Math.abs(num(p.price)-num(m.selling_price)) > 1;
      return `<tr><td class="small">${esc(p.sheet)}</td><td>${esc(p.client)}</td><td class="small">${esc(p.unitText)}</td><td class="r">${fm(p.price)}${diff?`<div class="small" style="color:var(--bad)">deal: ${fm(num(m.selling_price))}</div>`:''}${ppGap(p)?`<div class="small" style="color:var(--bad)">plan ${ppGap(p)<0?'short':'over'} by ${fm(Math.abs(ppGap(p)))}</div>`:''}</td>
-       <td><select class="ppPick" data-i="${i}" style="max-width:260px">${opt(m?m.id:'')}</select>${m&&!ppSameClient(p,m)?`<div class="small" style="color:var(--bad);font-weight:600">⚠ client on the deal: ${esc(nameOf(m))}</div>`:''}${m&&m.plan?'<div class="small" style="color:#8a5a00">replaces the current plan</div>':''}</td>
+       <td><select class="ppPick" data-i="${i}" style="max-width:260px">${opt(m?m.id:'')}</select>${m&&!ppSameClient(p,m)?`<div class="small" style="color:var(--bad);font-weight:600">⚠ client on the deal: ${esc(nameOf(m))}</div>`:''}${m&&ppOf(m)?'<div class="small" style="color:#8a5a00">replaces the current plan</div>':''}</td>
        <td class="small">${pc&&pc.date10?fd(pc.date10)+(pc.hit.assumed?' ⚠':''):'—'}</td><td>${m?'':'<span class="pill" style="background:#fde3e1;color:#9b1c13">Not matched</span>'}</td></tr>`; }).join('')}
    </tbody></table></div>
    <div class="foot" style="position:static;margin-top:12px"><button class="btn pri" type="button" id="ppImp">Import</button><span class="small" id="ppMsg"></span></div>`);
@@ -1454,7 +1459,7 @@ async function ppImportWorkbook(file){
     $('#ppImp').disabled = true; const msg = t => $('#ppMsg').textContent = t;
     let fileRef = null; try { msg('Storing the file…'); const u = await S.assets.upload(file, {type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); fileRef = {id:u.id, name:file.name}; } catch(e){}
     let n = 0; for (const [p, id] of picks) { msg(`Saving ${++n}/${picks.length}…`);
-      if (!(await saveDealPatch(id, {plan:{client:p.client, unitText:p.unit?p.unitText:p.unitText, sheet:p.sheet, price:p.price, rows:p.rows, file:fileRef?{...fileRef, sheet:p.sheet}:null, uploadedAt:new Date().toISOString(), by:meName()}}))) { $('#ppImp').disabled = false; return msg('Stopped – the rest were not saved.'); } }
+      if (!(await saveDealPatch(id, ppPatch(S.deals.find(x=>x.id===id), {client:p.client, unitText:p.unit?p.unitText:p.unitText, sheet:p.sheet, price:p.price, rows:p.rows, file:fileRef?{...fileRef, sheet:p.sheet}:null, uploadedAt:new Date().toISOString(), by:meName()})))) { $('#ppImp').disabled = false; return msg('Stopped – the rest were not saved.'); } }
     toast(`${plural(picks.length,'payment plan')} imported`); ppClose(); render(); };
 }
 
