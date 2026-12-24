@@ -258,7 +258,14 @@ const SCOL = {'Contracted':'#0F5B8E','Contract in Progress':'#4C9BD1','Reserved'
 const PIPE = ['Contracted','Contract in Progress','Reserved','Deposit','Hold'];
 const ROLES = {sales:'Salesperson',manager:'Sales manager',director:'Director',broker:'Broker',ops:'Operations'};
 const OPS_DEF = [{name:'Mohamed Nady',amount:500},{name:'Hasnaa Mohamed Mesbah',amount:250},{name:'Mariam Ibrahim',amount:250}];
-const opsTeam = () => Array.isArray(policy().ops) ? policy().ops : OPS_DEF;
+// operations team amounts live in settings/opsteam, readable only with "See operations team commission"
+async function opsMove(){   // older versions kept the operations amounts inside settings/policy, which every user can read
+  if (!(S.me && S.me.role==='owner') || S.opsMoving || !S.opsLoaded || !S.policy || !Array.isArray(S.policy.ops)) return;
+  S.opsMoving = true; const {ops, ...rest} = S.policy;
+  try { if (!Array.isArray(S.opsTeam)) await S.db.doc('settings/opsteam').set({list:ops, updatedAt:new Date().toISOString()}); await S.db.doc('settings/policy').set(rest); } catch(e){}
+  S.opsMoving = false;
+}
+const opsTeam = () => !can('commissions_ops') ? [] : Array.isArray(S.opsTeam) ? S.opsTeam : Array.isArray(policy().ops) ? policy().ops : OPS_DEF;
 const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
   f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:'',status:''}, cmOpen:new Set()};
 
@@ -267,12 +274,12 @@ const PERMS = [
   ['Dashboard', [['dashboard','See the dashboard'],['reports','Reports: build, save & export (PDF / Excel)']]],
   ['Deals', [['deals_view','See deals'],['deals_edit','Add & edit deals'],['deals_delete','Delete deals'],['print','Print reservation form'],['contract_stage','Update contract stages'],['plans','Upload payment plans (settlements are owner only)']]],
   ['Clients', [['clients_view','See clients & their documents'],['clients_edit','Add & edit clients, upload documents'],['clients_delete','Delete clients'],['payments_add','Record client payments'],['payments_edit','Edit, move & delete client payments']]],
-  ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid']]],
+  ['Commissions', [['commissions_view','See commissions'],['commissions_pay','Mark commissions as paid'],['commissions_ops','See operations team commission']]],
   ['Team', [['team_view','See team & brokers'],['team_edit','Add, edit & import team and brokers']]],
   ['Settings', [['policy','Edit commission policy'],['backup','Backup & restore']]]
 ];
 const PKEYS = PERMS.flatMap(([,l]) => l.map(([k]) => k));
-const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', plans:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', payments_add:'clients_view', payments_edit:'payments_add', commissions_pay:'commissions_view', team_edit:'team_view'};
+const NEEDS = {deals_edit:'deals_view', deals_delete:'deals_view', print:'deals_view', contract_stage:'deals_view', plans:'deals_view', clients_edit:'clients_view', clients_delete:'clients_view', payments_add:'clients_view', payments_edit:'payments_add', commissions_pay:'commissions_view', commissions_ops:'commissions_view', team_edit:'team_view'};
 const PRESETS = {
   ops: ['Operations – deals & clients', ['dashboard','reports','deals_view','deals_edit','print','contract_stage','plans','clients_view','clients_edit','payments_add','commissions_view','team_view']],
   clients: ['Clients only', ['clients_view','clients_edit','deals_view']],
@@ -303,6 +310,7 @@ function usersView(){
   const card = a => a.role==='owner' ? `<div class="card" style="margin-top:14px"><div class="bar" style="margin:0"><div><h3 style="margin:0">${esc(a.name||'Owner')}</h3><span class="small mute">${esc(a.id)}</span></div><span class="pill">Owner · full access</span></div></div>`
     : `<div class="card" style="margin-top:14px"><div class="bar" style="margin-bottom:8px"><div><h3 style="margin:0">${esc(a.name||a.id)}</h3><span class="small mute">${esc(a.id)}</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="uPre" data-u="${esc(a.id)}" aria-label="Apply a preset"><option value="">Apply preset…</option>${Object.entries(PRESETS).map(([k,[l]])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <select class="uNt" data-u="${esc(a.id)}" aria-label="Notifications"><option value="alerts">🔔 Alerts (10% dates, eligible commission…)</option><option value="activity" ${a.ntMode==='activity'?'selected':''}>🔔 Activity on the system</option></select>
       <button class="btn uInv" data-u="${esc(a.id)}">Resend invite</button><button class="btn dng uDel" data-u="${esc(a.id)}">Remove access</button></div></div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 18px">${PERMS.map(([g,l]) => `<div><div class="small" style="font-weight:600;margin-bottom:4px">${g}</div>${l.map(([k,lab]) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer"><input type="checkbox" class="chk uP" data-u="${esc(a.id)}" data-k="${k}" ${(a.perms||{})[k]?'checked':''}> ${esc(lab)}</label>`).join('')}</div>`).join('')}</div></div>`;
   return `<div class="bar"><h2>Users &amp; permissions</h2></div>
@@ -323,6 +331,7 @@ function bindUsers(){
     if (c.checked && NEEDS[k]) p[NEEDS[k]] = true;
     if (!c.checked) for (const [x,need] of Object.entries(NEEDS)) if (need === k) p[x] = false;
     if (await put(id, p)) toast('Permissions updated'); });
+  document.querySelectorAll('.uNt').forEach(s => s.onchange = async () => { const {id:_, ...a} = doc(s.dataset.u); try { await S.db.doc('admins/'+s.dataset.u).set({...a, ntMode:s.value}); toast(s.value==='activity' ? 'Their bell now shows activity on the system' : 'Their bell now shows alerts'); } catch(e){ toast('Could not save: '+e.code); } });
   document.querySelectorAll('.uPre').forEach(s => s.onchange = async () => { if (s.value && await put(s.dataset.u, presetPerms(s.value))) toast('Preset applied: '+PRESETS[s.value][0]); });
   document.querySelectorAll('.uInv').forEach(b => b.onclick = async () => { b.disabled = true; try { await S.U.invite(b.dataset.u); toast('Invite email sent to '+b.dataset.u); } catch(e){ toast('Could not send: '+(e.code||e.message)); } b.disabled = false; });
   document.querySelectorAll('.uDel').forEach(b => b.onclick = () => { if (b.dataset.sure) return del('admins/'+b.dataset.u).then(ok => ok && toast('Access removed'));
@@ -426,12 +435,13 @@ async function start(){
     S[key] = snap.docs.map(x => ({id:x.id, ...x.data()})); S.loaded[key]=true;
     if (key==='deals') clearTimeout(timer); render();
   }, e => { S.loaded[key]=true; S[key]=[]; S.on[key]=false; if (e.code!=='permission-denied') toast('Could not load '+key+': '+e.code); render(); });
-  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view'), payments:can('clients_view')||can('deals_view')||can('commissions_view')||can('backup')};
+  const subs = () => { const want = {deals:1, people:1, brokers:1, clients:can('clients_view')||can('deals_view')||can('backup'), admins:TABS.users(), reports:can('reports'), payreqs:can('commissions_view'), payments:can('clients_view')||can('deals_view')||can('commissions_view')||can('backup'), activity:actMode()};
     for (const k in want) if (want[k] && !S.on[k]) { S.on[k] = true; sub(k,k); } else if (!want[k]) S.loaded[k] = true; };
   S.on = {}; subs();
   if (S.me && S.me.email) db.doc('seen/'+S.me.email).onSnapshot(s => { S.seen = s.exists ? s.data() : {keys:{}}; bellUpdate(); }, ()=>{});
   db.doc('settings/payments').onSnapshot(s => { S.paySet = s.exists ? s.data() : null; render(); }, ()=>{});
-  db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; render(); }, ()=>{});
+  if (can('commissions_ops')) db.doc('settings/opsteam').onSnapshot(s => { S.opsTeam = s.exists ? (s.data().list||[]) : null; S.opsLoaded = true; opsMove(); render(); }, ()=>{ S.opsLoaded = true; });
+  db.doc('settings/policy').onSnapshot(s => { S.policy = s.exists ? s.data() : null; S.loaded.policy=true; opsMove(); render(); }, ()=>{});
 }
 
 async function save(path, data){
@@ -878,7 +888,8 @@ const ctSince = d => { const st = (d.contract||{}).steps||{}; const last = CSTEP
 const ctLate = d => d.status!=='Cancelled' && ctOn(d) && ctNext(d) < 4 && ctNext(d) > 0 && ctSince(d) > LATE_DAYS;
 const CFILT = [...CWAIT, 'Delivered', 'Shipped overseas', 'Late'];
 const ctMatch = (d, f) => !f || (f==='Late' ? ctLate(d) : ctLabel(d)===f);
-const meName = () => S.me ? (S.me.name || S.me.email) : 'Owner';
+const nameFromEmail = e => String(e||'').split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase()+w.slice(1)).join(' ');
+const meName = () => S.me ? (S.me.name || nameFromEmail(S.me.email) || S.me.email) : 'Owner';
 function contractBox(d){
   const box = $('#ctBox'); if (!box) return;
   const cur = S.deals.find(x => x.id===d.id) || d, st = (cur.contract||{}).steps||{}, nx = ctNext(cur);
@@ -902,7 +913,7 @@ function contractBox(d){
   const doBtn = $('#ct_do'); if (doBtn) doBtn.onclick = async () => { const k = CSTEPS[nx][0], at = $('#ct_date').value || today;
     const step = {at, by:meName(), on:new Date().toISOString()};
     if (k==='delivered') { step.method = $('#ct_method').value; if (step.method==='Shipped overseas') { step.courier = $('#ct_courier').value.trim(); step.tracking = $('#ct_track').value.trim(); } }
-    if (!(await put({...st, [k]:step}))) return; toast(CSTEPS[nx][1]+' ✓'); contractBox(d);
+    if (!(await put({...st, [k]:step}))) return; toast(CSTEPS[nx][1]+' ✓'); logAct('contract', `${unitOf(d)}${d.client?' – '+d.client:''}: ${CSTEPS[nx][1].toLowerCase()}`, {deal:d.id}); contractBox(d);
     if (k==='company' && $('#d_status') && $('#d_status').value!=='Contracted') {
       $('#ctAfter').innerHTML = can('deals_edit') ? `<div class="note" style="margin:12px 0 0">The company has signed, so this deal should now be <b>Contracted</b>. <button class="btn pri" type="button" id="ct_mk">Mark Contracted</button></div>`
         : `<div class="note" style="margin:12px 0 0">The company has signed. Ask someone who edits deals to change it to <b>Contracted</b> and add the contract date.</div>`;
@@ -1054,7 +1065,7 @@ function dealForm(d){
     if (x.client) { let c = findClient(x.client);
       if (!c) { const cid = 'C' + Date.now().toString(36), g = id => ($('#'+id)?.value||'').trim();
         const nc = {name:x.client, mobile:x.mobile, mobile2:g('n_mobile2'), national_id:g('n_nid'), nationality:g('n_nat'), email:g('n_email'), address:g('n_addr'), docs:[], createdAt:x.updatedAt};
-        if (!(await save('clients/'+cid, nc))) return; c = {id:cid, ...nc}; toast('New client file created'); }
+        if (!(await save('clients/'+cid, nc))) return; c = {id:cid, ...nc}; toast('New client file created'); logAct('client', `added a new client: ${nc.name}`, {client:cid}); }
       else if (x.mobile && !c.mobile) { const {id:_, ...body} = c; await save('clients/'+c.id, {...body, mobile:x.mobile}); }
       x.client_id = c.id; x.client = c.name; } else x.client_id = '';
     const P = readPartners().filter(p => p.name !== x.client); x.partners = []; x.partner_ids = [];
@@ -1063,8 +1074,13 @@ function dealForm(d){
         if (!(await save('clients/'+cid, nc))) return; c = {id:cid, ...nc}; }
       else if (p.mobile && !c.mobile) { const {id:_, ...body} = c; await save('clients/'+c.id, {...body, mobile:p.mobile}); }
       x.partners.push(c.name); x.partner_ids.push(c.id); }
-    if (await save('deals/'+id, x)) { toast('Deal saved'); closeDrawer(); } };
-  if (d.id) $('#dDel').onclick = () => { $('#dDelC').innerHTML = ' <span class="small">Delete this deal for good?</span> <button class="btn dng" type="button" id="dDelY">Yes, delete</button>'; $('#dDelY').onclick = async () => { if (await del('deals/'+d.id)) { toast('Deal deleted'); closeDrawer(); } }; };
+    const before = S.deals.find(o => o.id===d.id);
+    if (await save('deals/'+id, x)) { toast('Deal saved'); closeDrawer();
+      const who = x.client ? ' – '+x.client : '';
+      if (!before) logAct('deal', `added a new deal: ${unitOf(x)}${who} (${x.status})`, {deal:id});
+      else if (before.status !== x.status) logAct('status', `changed ${unitOf(x)}${who} from ${before.status} to ${x.status}`, {deal:id});
+      else logAct('deal', `updated the deal ${unitOf(x)}${who}`, {deal:id}); } };
+  if (d.id) $('#dDel').onclick = () => { $('#dDelC').innerHTML = ' <span class="small">Delete this deal for good?</span> <button class="btn dng" type="button" id="dDelY">Yes, delete</button>'; $('#dDelY').onclick = async () => { if (await del('deals/'+d.id)) { toast('Deal deleted'); closeDrawer(); logAct('deal', `deleted the deal ${unitOf(d)}${d.client?' – '+d.client:''}`); } }; };
 }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.assetlink'); if (a && window.__openAsset) { e.preventDefault(); window.__openAsset(a.dataset.asset, a.dataset.name); } });
 function closeDrawer(){ $('#drawer').classList.remove('open'); }
@@ -1097,7 +1113,7 @@ function commissions(){
   const T = cmTot(G), GT = G.filter(x=>!['broker','ops'].includes(x.role)), GB = G.filter(x=>x.role==='broker'), GO = G.filter(x=>x.role==='ops');
   return `<div class="bar"><h2>Commission statement</h2>
     <select id="cMonth" aria-label="Accrual month">${opts(accrual,S.cm.month,'All months')}</select>
-    <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
+    <select id="cRole" aria-label="Role"><option value="">All roles</option>${Object.entries(ROLES).filter(([k])=>k!=='ops'||can('commissions_ops')).map(([k,v])=>`<option value="${k}" ${S.cm.role===k?'selected':''}>${v}s</option>`).join('')}</select>
     <select id="cSt" aria-label="Unit status">${opts(STATUSES.filter(x=>x!=='Cancelled'),S.cm.status,'All unit statuses')}</select>
     <select id="cEl" aria-label="Eligibility"><option value="">Eligible &amp; not yet</option><option value="ok" ${S.cm.el==='ok'?'selected':''}>Eligible only</option><option value="no" ${S.cm.el==='no'?'selected':''}>Not eligible yet</option><option value="out" ${S.cm.el==='out'?'selected':''}>Not fully paid</option></select>
 ${pfSelects()}
@@ -1108,11 +1124,11 @@ ${pfSelects()}
   <div class="kpis">
     <div class="card kpi hero"><div class="l">Eligible to pay · ${esc(mLabel(S.cm.month))}</div><div class="v">${fm(T.okOut)}<small>EGP</small></div><div class="s">outstanding of ${fm(T.okDue)} eligible</div></div>
     <div class="card kpi"><div class="l">All commission</div><div class="v">${fm(T.due)}<small>EGP</small></div><div class="s">${fm(T.due-T.okDue)} not eligible yet</div></div>
-    <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div><div class="s">${fm(cmTot(GT).paid)} team · ${fm(cmTot(GB).paid)} brokers · ${fm(cmTot(GO).paid)} operations</div></div>
+    <div class="card kpi"><div class="l">Paid</div><div class="v">${fm(T.paid)}<small>EGP</small></div><div class="s">${fm(cmTot(GT).paid)} team · ${fm(cmTot(GB).paid)} brokers${can('commissions_ops')?` · ${fm(cmTot(GO).paid)} operations`:''}</div></div>
   </div>
   ${(!S.cm.role || ['sales','manager','director'].includes(S.cm.role)) ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, 'No team commission here.') : ''}
   ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}
-  ${(!S.cm.role || S.cm.role==='ops') ? cmSection('Operations team', 'Fixed amount per contract on every deal, whatever the source – employee sales included', GO, 'No operations commission here.') : ''}`;
+  ${can('commissions_ops') && (!S.cm.role || S.cm.role==='ops') ? cmSection('Operations team', 'Fixed amount per contract on every deal, whatever the source – employee sales included', GO, 'No operations commission here.') : ''}`;
 }
 const pctBar = v => `<div class="pbar" title="${(v*100).toFixed(1)}% paid"><b>${+(v*100).toFixed(1)}%</b><i><s style="width:${Math.round(v*100)}%"></s></i></div>`;
 function cmSection(title, sub, A, emptyMsg){
@@ -1157,15 +1173,31 @@ function payForm(btn){
     if (!(a > 0)) return toast('Enter an amount above 0');
     if (a > l.out + 1) return toast(`That's more than the ${fm(l.out)} EGP left`);
     const pays = [...l.pays.filter(p=>!p.legacy), ...(l.pays.find(p=>p.legacy)?[{amt:l.due, at:l.pays[0].at}]:[]), {amt:a, at:$('#py_date').value||todayISO(), by:meName(), early:!l.ok}];
-    if (await savePayouts(l.deal.id, l.key, pays, true)) toast(`Payment of ${fm(a)} EGP saved`); };
+    if (await savePayouts(l.deal.id, l.key, pays, true)) { toast(`Payment of ${fm(a)} EGP saved`); if (l.role!=='ops') logAct('payout', `paid ${fm(a)} EGP commission to ${l.name} for ${unitOf(l.deal)}`, {deal:l.deal.id}); } };
 }
 
+/* ---------- activity log (for users whose bell shows activity) ---------- */
+async function logAct(type, text, ref={}){
+  if (!S.db) return; const at = new Date().toISOString();
+  try { await S.db.doc('activity/A'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({at, type, text, by:S.me?S.me.email:'', byName:meName(), deal:ref.deal||'', client:ref.client||'', broker:ref.broker||''}); } catch(e){}
+}
+const ACT_TYPES = {deal:['🏠','#e8f0f8','Deals'], status:['🔁','#e8f0f8','Deals'], client:['👤','#eef2f6','Clients'], payment:['💵','#e3f4ea','Payments'], plan:['📄','#fff3dc','Payment plans'], contract:['📑','#fde3e1','Contracts'], payreq:['🧾','#eef2f6','Commissions'], payout:['💸','#e3f4ea','Commissions'], settle:['🤝','#f1ecff','Commissions']};
+const ACT_PERM = {deal:'deals_view', status:'deals_view', client:'clients_view', payment:'clients_view', plan:'deals_view', contract:'deals_view', payreq:'commissions_view', payout:'commissions_view', settle:'commissions_view'};
+const actMode = () => !!(S.me && S.me.ntMode==='activity');
+const unitOf = d => d ? `${d.building?d.building+' ':''}${d.unit}` : '';
+function actNotifs(){
+  const mine = S.me ? S.me.email : '', seen = (S.seen && S.seen.keys) || {}, from = addDays(todayISO(), -60);
+  return (S.activity||[]).filter(a => a.by !== mine && (a.at||'').slice(0,10) >= from && ACT_TYPES[a.type] && can(ACT_PERM[a.type]))
+    .map(a => ({k:'act|'+a.id, type:a.type, act:true, date:(a.at||'').slice(0,10), at:a.at, deal:a.deal, broker:a.broker, title:`${a.byName||a.by}`, body:a.text, isNew:!seen['act|'+a.id]}))
+    .sort((a,b) => (b.isNew?1:0)-(a.isNew?1:0) || (b.at||'').localeCompare(a.at||'')).slice(0, 150);
+}
 /* ---------- notifications (bell) ---------- */
 const NT_DAYS = 7;
 const addDays = (s, n) => { const d = new Date(String(s).slice(0,10)+'T00:00:00Z'); if (isNaN(d)) return ''; d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
 const NT_TYPES = {ten:['🎯','#e8f0f8','Commission'], soon:['⏰','#fff3dc','Commission'], elig:['✅','#e3f4ea','Commission'], plan:['📄','#fde3e1','Payment plans'], nodate:['⚠','#fff3dc','Payment plans'], prq:['🧾','#eef2f6','Payment requests'], ct:['📑','#fde3e1','Contracts']};
 const nmI = d => '\u2068' + nameOf(d) + '\u2069';
 function notifs(){
+  if (actMode()) return actNotifs();
   const out = [], today = todayISO(), L = allLines(), lines = id => L.filter(l => l.deal.id===id);
   const live = S.deals.filter(d => d.status!=='Cancelled');
   if (can('commissions_view') || can('deals_view')) for (const d of live) {
@@ -1204,19 +1236,20 @@ function bellUpdate(){
 }
 function ntRender(N){
   const p = $('#ntPanel'); if (!p) return; N = N || notifs();
-  const cats = ['All', ...new Set(Object.values(NT_TYPES).map(x=>x[2]))], f = S.ntF || 'All', F = N.filter(x => f==='All' || NT_TYPES[x.type][2]===f);
-  const item = x => { const [ic, bg] = NT_TYPES[x.type]; return `<div class="nti ${x.isNew?'new':''}" data-k="${esc(x.k)}" role="button" tabindex="0"><div class="ntic" style="background:${bg}">${ic}</div><div style="min-width:0">
+  const TY = actMode() ? ACT_TYPES : NT_TYPES, cats = ['All', ...new Set(Object.values(TY).map(x=>x[2]))], f = cats.includes(S.ntF) ? S.ntF : 'All', F = N.filter(x => f==='All' || TY[x.type][2]===f);
+  const item = x => { const [ic, bg] = TY[x.type]; return `<div class="nti ${x.isNew?'new':''}" data-k="${esc(x.k)}" role="button" tabindex="0"><div class="ntic" style="background:${bg}">${ic}</div><div style="min-width:0">
     <div class="ntt">${x.isNew?'<i class="ntdot"></i>':''}${esc(x.title)}</div><div class="ntb">${esc(x.body)}</div>
     ${x.type==='elig' && x.broker && can('commissions_pay') ? `<button class="btn amb ntAct" type="button" data-k="${esc(x.k)}" data-a="pr">طلب صرف</button>` : ''}
     ${x.act==='setdate' && can('plans') ? `<button class="btn ntAct" type="button" data-k="${esc(x.k)}" data-a="open">Set date</button>` : ''}
     ${x.act==='confirm' && can('commissions_pay') ? `<button class="btn ntAct" type="button" data-k="${esc(x.k)}" data-a="confirm">Confirm paid</button>` : ''}
-    <div class="ntw">${agoTxt(x.date)}</div></div></div>`; };
+    <div class="ntw">${x.act && x.at ? agoTxt(x.date)+' · '+new Date(x.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : agoTxt(x.date)}</div></div></div>`; };
   const nw = F.filter(x=>x.isNew), old = F.filter(x=>!x.isNew);
   p.innerHTML = `<div class="nth"><b>Notifications</b>${N.some(x=>x.isNew)?'<button class="lnk2" type="button" id="ntAll">Mark all as read</button>':''}</div>
-    <div class="ntf">${cats.map(c => { const n = c==='All' ? N.length : N.filter(x=>NT_TYPES[x.type][2]===c).length; return n || c==='All' ? `<button type="button" class="${f===c?'on':''}" data-c="${esc(c)}">${esc(c)} ${n}</button>` : ''; }).join('')}</div>
+    <div class="ntf">${cats.map(c => { const n = c==='All' ? N.length : N.filter(x=>TY[x.type][2]===c).length; return n || c==='All' ? `<button type="button" class="${f===c?'on':''}" data-c="${esc(c)}">${esc(c)} ${n}</button>` : ''; }).join('')}</div>
     <div class="ntl">${F.length ? (nw.length?`<div class="nts">New</div>${nw.map(item).join('')}`:'') + (old.length?`<div class="nts">Earlier</div>${old.map(item).join('')}`:'') : '<div class="empty" style="padding:30px 16px">Nothing here – you\'re all caught up.</div>'}</div>`;
   const byK = k => N.find(x => x.k===k);
   const open = x => { ntSeen([x.k]); ntClose();
+    if (x.act) { if (x.deal) { const d = S.deals.find(d=>d.id===x.deal); if (d) dealForm(d); } else if (x.broker) { S.cmOpen.add('broker|'+x.broker); location.hash = '#commissions'; render(); } return; }
     if (x.type==='prq' || (x.type==='elig' && x.broker)) { S.cm.role = ''; S.cmOpen.add('broker|'+x.broker); location.hash = '#commissions'; render(); return; }
     const d = S.deals.find(d=>d.id===x.deal); if (d) dealForm(d); };
   p.querySelectorAll('.nti').forEach(el => { el.onclick = e => { if (e.target.closest('.ntAct')) return; const x = byK(el.dataset.k); if (x) open(x); }; el.onkeydown = e => { if (e.key==='Enter') el.click(); }; });
@@ -1396,7 +1429,7 @@ function ppPreview(d, L, pick, file){
     const rowsN = cur.rows.map(r => !r.due && keep[r.label+'|'+r.amount] ? {...r, setDue: keep[r.label+'|'+r.amount]} : r);
     const plan = {client:cur.client, unitText:cur.unitText, sheet:cur.sheet, price:cur.price, rows:rowsN, file:fileRef, uploadedAt:new Date().toISOString(), by:meName()};
     if (await saveDealPatch(d.id, ppPatch(d, plan))) { if (old && old.id && (!fileRef || old.id!==fileRef.id) && !(S.deals.some(x=>x.id!==d.id && ppOf(x) && ppOf(x).file && ppOf(x).file.id===old.id))) { try { await S.assets.delete(old.id); } catch(e){} }
-      toast('Payment plan saved'); ppClose(); dealPlanSection(S.deals.find(x=>x.id===d.id)); } else $('#ppSave').disabled = false; };
+      toast('Payment plan saved'); logAct('plan', `uploaded the payment plan for ${unitOf(d)}${d.client?' – '+d.client:''}`, {deal:d.id}); ppClose(); dealPlanSection(S.deals.find(x=>x.id===d.id)); } else $('#ppSave').disabled = false; };
 }
 function settleBlock(d){
   const st = d.settlement || null, l = allLines().find(x => x.deal.id===d.id && x.role==='broker'), net = l ? l.com - l.tax : 0;
@@ -1419,7 +1452,7 @@ function bindSettle(d){
     $('#st_save').onclick = async () => { const amt = num($('#st_amt').value); if (!(amt > 0)) return toast('Enter the settlement amount');
       let file = st.file || null; const fi = $('#st_file').files[0];
       if (fi) { try { const u = await S.assets.upload(fi, fi.type?{type:fi.type}:undefined); if (file) { try { await S.assets.delete(file.id); } catch(e){} } file = {id:u.id, name:fi.name}; } catch(e){ toast('The agreement file could not be uploaded'); } }
-      if (await saveDealPatch(d.id, {settlement:{amount:amt, broker:d.broker, date:$('#st_date').value||todayISO(), notes:$('#st_notes').value.trim(), file, by:meName(), at:new Date().toISOString()}})) { toast('Settlement saved'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } };
+      if (await saveDealPatch(d.id, {settlement:{amount:amt, broker:d.broker, date:$('#st_date').value||todayISO(), notes:$('#st_notes').value.trim(), file, by:meName(), at:new Date().toISOString()}})) { toast('Settlement saved'); logAct('settle', `added a settlement of ${fm(amt)} EGP from ${d.broker} on ${unitOf(d)}`, {deal:d.id}); dealPlanSection(S.deals.find(x=>x.id===d.id)); } };
     const del_ = $('#st_del'); if (del_) del_.onclick = async () => { if (!del_.dataset.sure) { del_.dataset.sure = 1; del_.textContent = 'Remove for good?'; return; }
       if (st.file) { try { await S.assets.delete(st.file.id); } catch(e){} }
       if (await saveDealPatch(d.id, {settlement:null})) { toast('Settlement removed'); dealPlanSection(S.deals.find(x=>x.id===d.id)); } }; };
@@ -1460,7 +1493,7 @@ async function ppImportWorkbook(file){
     let fileRef = null; try { msg('Storing the file…'); const u = await S.assets.upload(file, {type: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); fileRef = {id:u.id, name:file.name}; } catch(e){}
     let n = 0; for (const [p, id] of picks) { msg(`Saving ${++n}/${picks.length}…`);
       if (!(await saveDealPatch(id, ppPatch(S.deals.find(x=>x.id===id), {client:p.client, unitText:p.unit?p.unitText:p.unitText, sheet:p.sheet, price:p.price, rows:p.rows, file:fileRef?{...fileRef, sheet:p.sheet}:null, uploadedAt:new Date().toISOString(), by:meName()})))) { $('#ppImp').disabled = false; return msg('Stopped – the rest were not saved.'); } }
-    toast(`${plural(picks.length,'payment plan')} imported`); ppClose(); render(); };
+    toast(`${plural(picks.length,'payment plan')} imported`); logAct('plan', `imported ${plural(picks.length,'payment plan')} from ${file.name}`); ppClose(); render(); };
 }
 
 /* ---------- client payments ---------- */
@@ -1546,10 +1579,10 @@ function payModal(o){
     const rec = {...old, client_id: cli ? cli.id : (p.client_id||''), client_name: cname, deal_id: $('#pm_deal').value, kind, type: $('#pm_type').value, date: $('#pm_date').value,
       amount: a, currency: cur, rate: r, egp: Math.round(a*r*100)/100*(kind==='refund'?-1:1), method: $('#pm_meth').value, bank: $('#pm_bank').value.trim(), ref: $('#pm_ref').value.trim(),
       notes: $('#pm_notes').value.trim(), files, ...(edit ? {updatedAt:new Date().toISOString(), updatedBy:meName()} : {by: S.me?S.me.email:'', byName: meName(), createdAt: new Date().toISOString()})};
-    if (await save('payments/'+id, rec)) { toast(edit ? 'Payment updated' : `Payment of ${fm(Math.abs(rec.egp))} EGP saved`); close(); o.after && o.after(); } else btn.disabled = false; };
+    if (await save('payments/'+id, rec)) { toast(edit ? 'Payment updated' : `Payment of ${fm(Math.abs(rec.egp))} EGP saved`); { const dl = S.deals.find(x=>x.id===rec.deal_id); logAct('payment', `${edit?'edited a':'recorded a'} ${rec.kind==='refund'?'refund':'payment'} of ${fm(Math.abs(rec.egp))} EGP${dl?' on '+unitOf(dl):''} – ${cname}`, {deal:rec.deal_id, client:rec.client_id}); } close(); o.after && o.after(); } else btn.disabled = false; };
   const del_ = $('#pm_del'); if (del_) del_.onclick = async () => { if (!del_.dataset.sure) { del_.dataset.sure = 1; del_.textContent = 'Delete for good?'; return; }
     for (const f of (p.files||[])) { try { await S.assets.delete(f.id); } catch(x){} }
-    if (await del('payments/'+p.id)) { toast('Payment deleted'); close(); o.after && o.after(); } };
+    if (await del('payments/'+p.id)) { toast('Payment deleted'); logAct('payment', `deleted a payment of ${fm(Math.abs(num(p.egp)))} EGP – ${cname}`, {deal:p.deal_id}); close(); o.after && o.after(); } };
 }
 function clientPaySection(c){
   const L = cliPays(c), ds = dealsOf(c), units = ds.filter(d=>d.status!=='Cancelled');
@@ -1727,7 +1760,7 @@ function prDialog(broker){
     const id = 'PR' + Date.now().toString(36), r = {no, broker, date:$('#pr_date').value||todayISO(), dept:PR_DEPT, project:$('#pr_proj').value, notes:$('#pr_notes').value.trim(),
       items, status:'pending', by:S.me?S.me.email:'', byName:$('#pr_by').value.trim(), createdAt:new Date().toISOString()};
     if (!(await save('payreqs/'+id, r))) { b.disabled = false; return; }
-    toast(`Request ${prNo(no)} saved`); await prDownload({...r, id}); closeDrawer(); render(); };
+    toast(`Request ${prNo(no)} saved`); logAct('payreq', `made payment request ${prNo(no)} for ${broker} – ${fm(items.reduce((t,x)=>t+num(x.amt),0))} EGP`, {broker}); await prDownload({...r, id}); closeDrawer(); render(); };
 }
 async function prConfirm(r){
   r = await prRefresh(r);
@@ -1739,7 +1772,7 @@ async function prConfirm(r){
       const legacy = (d.paid||{})[it.key] ? [{amt:it.amt, at:d.paid[it.key]}] : [];
       payouts[it.key] = [...legacy, ...prev, {amt:it.amt, at, by:meName(), req:r.no, early:!!it.early}]; }
     try { await S.db.doc('deals/'+dealId).set({...body, paid, payouts}); } catch(e){ return toast('Could not save: '+e.code); } }
-  const {id, ...rb} = r; if (await save('payreqs/'+r.id, {...rb, status:'paid', paidAt:at, paidBy:meName()})) toast(`Request ${prNo(r.no)} marked paid`);
+  const {id, ...rb} = r; if (await save('payreqs/'+r.id, {...rb, status:'paid', paidAt:at, paidBy:meName()})) { logAct('payreq', `confirmed payment request ${prNo(r.no)} for ${r.broker} as paid`, {broker:r.broker}); toast(`Request ${prNo(r.no)} marked paid`); }
 }
 function bindPayreqs(){
   document.querySelectorAll('.prNew').forEach(b => b.onclick = () => prDialog(b.dataset.b));
@@ -1747,7 +1780,7 @@ function bindPayreqs(){
   document.querySelectorAll('.prPdf').forEach(b => b.onclick = () => prDownload(R(b.dataset.id)));
   document.querySelectorAll('.prPaid').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? Record the payment'; return; } prConfirm(R(b.dataset.id)); });
   document.querySelectorAll('.prCancel').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Cancel request?'; return; }
-    const {id, ...r} = R(b.dataset.id); if (await save('payreqs/'+id, {...r, status:'cancelled', cancelledAt:todayISO(), cancelledBy:meName()})) toast('Request cancelled'); });
+    const {id, ...r} = R(b.dataset.id); if (await save('payreqs/'+id, {...r, status:'cancelled', cancelledAt:todayISO(), cancelledBy:meName()})) { toast('Request cancelled'); logAct('payreq', `cancelled payment request ${prNo(r.no)} for ${r.broker}`, {broker:r.broker}); } });
 }
 
 /* ---------- reservation form ---------- */
@@ -1868,7 +1901,7 @@ function clientForm(c){
     const id = c.id || ('C'+Date.now().toString(36)); const base = cur(); const {id:_, ...body} = base;
     if (!(await save('clients/'+id, {...body, ...x, docs: base.docs||[], createdAt: base.createdAt||new Date().toISOString()}))) return;
     if (c.id && base.name && base.name !== x.name) for (const d of dealsOf(base)) { const {id:di, ...db} = d; await save('deals/'+di, {...db, client:x.name, client_id:id}); }
-    toast('Client saved'); clientForm({id, ...body, ...x, docs: base.docs||[]}); };
+    toast('Client saved'); logAct('client', c.id ? `updated the client ${x.name}` : `added a new client: ${x.name}`, {client:id}); clientForm({id, ...body, ...x, docs: base.docs||[]}); };
   if (!c.id) return;
   $('#cNewDeal').onclick = () => dealForm({status:'Hold',project:projects()[0]||'',channel:'Indirect',sales:[],managers:[],directors:[],reservation_date:new Date().toISOString().slice(0,10),client:cur().name,mobile:cur().mobile,client_id:c.id});
   document.querySelectorAll('.cdeal').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
@@ -1877,7 +1910,7 @@ function clientForm(c){
   $('#cDel').onclick = () => { const n = dealsOf(cur()).length;
     if (n) { $('#cDelC').innerHTML = ` <span class="small">This client has ${n} deal${n>1?'s':''}. Move or delete them first.</span>`; return; }
     $('#cDelC').innerHTML = ' <span class="small">Delete this client and their documents for good?</span> <button class="btn dng" type="button" id="cDelY">Yes, delete</button>';
-    $('#cDelY').onclick = async () => { for (const x of cur().docs||[]) { try { await S.assets.delete(x.id); } catch(e){} } if (await del('clients/'+c.id)) { toast('Client deleted'); closeDrawer(); } }; };
+    $('#cDelY').onclick = async () => { for (const x of cur().docs||[]) { try { await S.assets.delete(x.id); } catch(e){} } if (await del('clients/'+c.id)) { toast('Client deleted'); closeDrawer(); logAct('client', `deleted the client ${c.name}`); } }; };
   const inp = $('#docFile');
   if (inp) inp.onchange = async () => { const files = [...inp.files]; if (!files.length) return; const msg = $('#docMsg');
     let docs = [...(cur().docs||[])], ok = 0;
@@ -1994,11 +2027,11 @@ function policyView(){
   <tr><td><b>Director</b></td><td>All their sector's sales</td><td>${inp('pol_dc',P.director?.com,'Director commission')}</td><td>${inp('pol_di',P.director?.inc,'Director incentive')}</td></tr>
   </tbody></table></div>
   <p class="small mute">0.25% = 2,500 EGP per million. A deal's type comes from its channel and source: channel Employee = no commission for sales, managers, directors or brokers, source "Personal" = personal, channel Direct = direct, anything else = indirect.</p>
-  <h3 style="margin:18px 0 4px">Operations team</h3>
+  ${can('commissions_ops') ? `<h3 style="margin:18px 0 4px">Operations team</h3>
   <p class="small mute" style="margin-top:0">A fixed amount per contract on <b>every</b> deal, whatever its source – employee sales included. Same eligibility rules as everyone else (Contracted, client paid 10%, 14 days after the contract).</p>
   <div class="scroll"><table><thead><tr><th>Name</th><th>EGP per contract</th><th></th></tr></thead><tbody id="opsBody">
   ${opsTeam().map(o=>`<tr><td><input class="pol_on" value="${esc(o.name)}" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="${num(o.amount)}" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td></tr>`).join('')}
-  </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>
+  </tbody></table></div><button class="btn" id="opsAdd" type="button" style="margin-top:8px">+ Add person</button>` : ''}
   <label class="small mute" style="display:grid;gap:4px;margin-top:12px">Policy note<textarea id="pol_note" rows="3">${esc(P.note)}</textarea></label>
   <div style="margin-top:14px"><button class="btn pri" id="polSave">Save policy</button> <span class="small mute">${P.updatedAt?'Last saved '+fd(P.updatedAt.slice(0,10)):''}</span></div></div>
   ${can('plans') ? `<div class="card" style="max-width:820px;margin-top:16px"><h3>Payment plans</h3><p class="small mute" style="margin-top:0">Each deal has its own <b>Upload payment plan</b> (Excel or PDF). Use this only for a workbook from accounts with many clients' sheets – the system splits it and matches each sheet to its deal for you to check.</p>
@@ -2020,7 +2053,7 @@ function bindBackup(){
   $('#bkOut').onclick = async () => {
     const strip = a => a.map(({id,...d}) => ({id, data:d}));
     const out = {app:'ARX Sales Operations', version:1, exportedAt:new Date().toISOString(),
-      deals:strip(S.deals), people:strip(S.people), brokers:strip(S.brokers), clients:strip(S.clients), payments:strip((S.payments||[]).map(({_units,...p})=>p)), paySet:S.paySet||null, policy:S.policy, files:{}};
+      deals:strip(S.deals), people:strip(S.people), brokers:strip(S.brokers), clients:strip(S.clients), payments:strip((S.payments||[]).map(({_units,...p})=>p)), paySet:S.paySet||null, opsTeam:Array.isArray(S.opsTeam)?S.opsTeam:null, policy:S.policy, files:{}};
     const ids = [...S.clients.flatMap(c => (c.docs||[]).map(x => x.id)), ...(S.payments||[]).flatMap(p => (p.files||[]).map(x => x.id))]; let n = 0;
     for (const id of ids) { msg(`Packing documents ${++n}/${ids.length}…`); try { out.files[id] = await toB64(await readAsset(id)); } catch(e) { msg(`Could not read one document (${id}) – it is left out.`); } }
     msg('');
@@ -2046,6 +2079,7 @@ function bindBackup(){
           await S.db.doc(col+'/'+id).set(data); }
         if (B.policy) await S.db.doc('settings/policy').set(B.policy);
         if (B.paySet) await S.db.doc('settings/payments').set(B.paySet);
+        if (B.opsTeam) await S.db.doc('settings/opsteam').set({list:B.opsTeam, updatedAt:new Date().toISOString()});
         msg('Restore finished.'); toast('Backup restored');
       } catch(e) { msg('Restore stopped: ' + (e.message || e.code || 'error')); }
       go.remove(); inp.value=''; };
@@ -2088,10 +2122,12 @@ const bind = {
   reports: bindReports,
   policy(){ bindBackup(); bindPayConvert(); { const w = $('#ppWb'); if (w) w.onchange = () => { if (w.files[0]) ppImportWorkbook(w.files[0]); w.value = ''; }; }
     const opsRm = () => document.querySelectorAll('.opsRm').forEach(b => b.onclick = () => b.closest('tr').remove()); opsRm();
-    $('#opsAdd').onclick = () => { const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="pol_on" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="0" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td>'; $('#opsBody').appendChild(tr); opsRm(); tr.querySelector('input').focus(); };
+    if ($('#opsAdd')) $('#opsAdd').onclick = () => { const tr = document.createElement('tr'); tr.innerHTML = '<td><input class="pol_on" aria-label="Name" style="width:100%;min-width:200px"></td><td><input class="pol_oa" inputmode="decimal" value="0" aria-label="EGP per contract" style="width:120px"></td><td><button class="btn opsRm" type="button">Remove</button></td>'; $('#opsBody').appendChild(tr); opsRm(); tr.querySelector('input').focus(); };
     $('#polSave').onclick=async()=>{ const g=id=>num($('#'+id).value)/100; const x={note:$('#pol_note').value.trim(),updatedAt:new Date().toISOString(),
     sales:{indirect:g('pol_si'),direct:g('pol_sd'),personal:g('pol_sp'),inc:g('pol_sinc')}, manager:{com:g('pol_mc'),inc:g('pol_mi')}, director:{com:g('pol_dc'),inc:g('pol_di')},
-    ops:[...document.querySelectorAll('#opsBody tr')].map(r=>({name:r.querySelector('.pol_on').value.trim(), amount:num(r.querySelector('.pol_oa').value)})).filter(o=>o.name)};
+    };
+    if ($('#opsBody')) { const list = [...document.querySelectorAll('#opsBody tr')].map(r=>({name:r.querySelector('.pol_on').value.trim(), amount:num(r.querySelector('.pol_oa').value)})).filter(o=>o.name);
+      if (!(await save('settings/opsteam', {list, updatedAt:x.updatedAt}))) return; }
     if(await save('settings/policy',x)) toast('Policy saved – commissions recalculated'); }; }
 };
 

@@ -64,8 +64,13 @@ service cloud.firestore {
     match /seen/{email} {
       allow read, write: if allowed() && request.auth.token.email == email;
     }
-    match /settings/{id} {
+    match /activity/{id} {
       allow read: if allowed();
+      allow create: if allowed() && request.resource.data.by == request.auth.token.email;
+      allow delete: if owner();
+    }
+    match /settings/{id} {
+      allow read: if allowed() && (id != 'opsteam' || can('commissions_ops'));
       allow write: if can('policy') || can('backup');
     }
   }
