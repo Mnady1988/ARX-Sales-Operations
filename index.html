@@ -133,7 +133,7 @@ tr.pphit td{background:#fff8e8} tr.ppset td{background:#f1ecff}
 .rli{display:flex;align-items:center;gap:4px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 9px;cursor:pointer;font:inherit;color:inherit}
 .rli>button.rpLoad{flex:1;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:0}
 .rli span{display:block}
-#rpSales{flex-direction:column;align-items:flex-start;gap:2px}
+#rpSales,#rpBroker{flex-direction:column;align-items:flex-start;gap:2px}
 .rli:hover,.rli.on{background:var(--soft);border-color:var(--line)}
 .rbuild{display:grid;gap:6px}
 .rrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
@@ -215,6 +215,10 @@ body.rpt-open{overflow:hidden}
 #rPages table.ach .cx b{color:#8a929c;font-weight:500}
 #rPages table.ach .tot{background:#fff6e3}
 #rPages table.ach{margin-bottom:2mm}
+#rPages .blk{margin-bottom:4mm}
+#rPages .blk h2{margin-bottom:1mm}
+#rPages .blk table.ctab{margin-bottom:0}
+#rPages .blk table.ctab td.n,#rPages .blk table.ctab th.n{padding-right:5mm}
 #rPages tfoot td{font-weight:700;color:#0F5B8E;border-top:1.5px solid #E3A22C;border-bottom:none;background:#fff}
 @media print{
   @page{size:A4;margin:0}
@@ -780,6 +784,7 @@ function reportsView(){
    <aside class="card rside">
      <div class="rsh">Ready-made</div>
      <button class="rli" id="rpSales"><b>Sales report</b><span class="small mute">Branded PDF summary with charts</span></button>
+     <button class="rli" id="rpBroker"><b>Broker achievement report</b><span class="small mute">Summary by broker and every deal by status · PDF &amp; Excel</span></button>
      ${RP_PRESETS.filter(([,f])=>srcs.includes(f().src)).map(([n],i)=>`<button class="rli rpPre" data-i="${RP_PRESETS.findIndex(x=>x[0]===n)}">${esc(n)}</button>`).join('')}
      <div class="rsh" style="margin-top:14px">Saved reports</div>
      ${saved.length ? saved.map(r=>`<div class="rli ${sh.id===r.id?'on':''}"><button class="rpLoad" data-id="${esc(r.id)}">${esc(r.name)}<span class="small mute">${esc(RSRC[r.cfg?.src]?.label||'')}</span></button><button class="lnk rpDel" data-id="${esc(r.id)}" title="Delete" aria-label="Delete ${esc(r.name)}">✕</button></div>`).join('') : '<p class="small mute" style="margin:4px 2px">Build a report and press Save to keep it here.</p>'}
@@ -822,7 +827,7 @@ function reportsView(){
 }
 function bindReports(){
   const cfg = rpCfg(), set = (k, v) => { cfg[k] = v; render(); };
-  $('#rpSales').onclick = reportOpen;
+  $('#rpSales').onclick = reportOpen; $('#rpBroker').onclick = brokerReportOpen;
   $('#rp_src').onchange = e => { S.rp = {id:'', name:'', cfg:rpBlank(e.target.value)}; render(); };
   $('#rp_title').onchange = e => { cfg.title = e.target.value.trim(); render(); };
   for (const [id, k] of [['rp_df','dateField'],['rp_from','from'],['rp_to','to'],['rp_proj','project'],['rp_sales','sales'],['rp_manager','manager'],['rp_director','director'],['rp_broker','broker'],['rp_role','role'],['rp_el','el'],['rp_prole','prole'],['rp_q','q'],['rp_pkind','pkind'],['rp_group','group'],['rp_sort','sort'],['rp_dir','dir']])
@@ -865,6 +870,95 @@ async function rpExcel(cfg){
   const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
   try { await S.dl.save({filename: rpFile(cfg)+'.xlsx', data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}); toast('Excel file downloaded'); } catch(e){ toast('Download cancelled'); }
 }
+/* ---------- broker achievement report (summary + every deal, one document) ---------- */
+function brokerReportOpen(){
+  const ds = S.deals.map(rDate).filter(Boolean).sort();
+  const R = S.brpt = S.brpt || {from: ds[0]||'', to: ds[ds.length-1]||'', project:'', only:true};
+  let w = $('#rptWrap'); if (!w) { w = document.createElement('div'); w.id = 'rptWrap'; document.body.appendChild(w); }
+  w.innerHTML = `<div class="rtool"><b style="font-family:Poppins;color:#0F5B8E">Broker achievement report</b>
+    <label>From <input type="date" id="b_from" value="${esc(R.from)}"></label><label>To <input type="date" id="b_to" value="${esc(R.to)}"></label>
+    <select id="b_proj" aria-label="Project">${opts(projects(),R.project,'All projects')}</select>
+    <label><input type="checkbox" id="b_only" ${R.only?'checked':''}> Broker companies only</label>
+    <span style="flex:1"></span><button class="btn" id="b_xlsx">Export Excel</button><button class="btn pri" id="b_pdf">Download PDF</button><button class="btn" id="b_close">Close</button></div>
+    <div class="rhelp small">In the print window choose <b>Save as PDF</b> as the destination. Deals are included by reservation date.</div><div id="rPages"></div>`;
+  document.body.classList.add('rpt-open');
+  let ps = $('#rpPageSize'); if (!ps) { ps = document.createElement('style'); ps.id = 'rpPageSize'; document.head.appendChild(ps); }
+  ps.textContent = '@media print{@page{size:A4 landscape;margin:0}}';
+  const upd = () => { R.from = $('#b_from').value; R.to = $('#b_to').value; R.project = $('#b_proj').value; R.only = $('#b_only').checked; brokerReportBuild(); };
+  ['b_from','b_to','b_proj','b_only'].forEach(id => $('#'+id).onchange = upd);
+  $('#b_close').onclick = () => { w.remove(); ps.textContent = ''; document.body.classList.remove('rpt-open'); };
+  $('#b_pdf').onclick = () => { const t = document.title; document.title = `ARX Broker achievement - ${brPeriod()}`; window.print(); document.title = t; };
+  $('#b_xlsx').onclick = brokerReportExcel;
+  brokerReportBuild();
+}
+const brPeriod = () => `${rFmt(S.brpt.from)||'start'} – ${rFmt(S.brpt.to)||'today'}`;
+const BR_ST = [...RST, 'Cancelled'];
+function brokerData(){
+  const R = S.brpt, src = d => d.broker && d.channel!=='Direct' ? d.broker : (d.channel==='Employee' ? 'Employee sales' : 'Direct (no broker)');
+  const deals = S.deals.filter(d => { const x = rDate(d); return (!R.from || x >= R.from) && (!R.to || x <= R.to) && (!R.project || d.project===R.project) && (!R.only || (d.broker && d.channel!=='Direct')); });
+  const m = new Map();
+  for (const d of deals) { const k = src(d), g = m.get(k) || {name:k, v:{}, c:{}, deals:[]}; g.v[d.status] = (g.v[d.status]||0) + num(d.selling_price); g.c[d.status] = (g.c[d.status]||0) + 1; g.deals.push(d); m.set(k, g); }
+  const G = [...m.values()]; G.forEach(g => { g.act = RST.reduce((t,s)=>t+(g.v[s]||0),0); g.n = RST.reduce((t,s)=>t+(g.c[s]||0),0); });
+  G.sort((a,b) => b.act-a.act || b.n-a.n); const tot = G.reduce((t,g)=>t+g.act,0); G.forEach(g => g.share = tot ? g.act/tot : 0);
+  const T = {v:{}, c:{}, act:tot, n:G.reduce((t,g)=>t+g.n,0)}; for (const g of G) for (const s of BR_ST) { T.v[s] = (T.v[s]||0)+(g.v[s]||0); T.c[s] = (T.c[s]||0)+(g.c[s]||0); }
+  const ord = s => BR_ST.indexOf(s); G.forEach(g => g.deals.sort((a,b) => ord(a.status)-ord(b.status) || num(b.selling_price)-num(a.selling_price)));
+  return {G, T};
+}
+function brokerReportBuild(){
+  const {G, T} = brokerData(), host = $('#rPages'), f1 = v => (v/1e6).toFixed(1), M = v => Math.round(v).toLocaleString('en-US');
+  if (!G.length) { host.innerHTML = '<div class="empty" style="background:#fff;max-width:297mm;margin:0 auto">No deals in this period.</div>'; return; }
+  const cell = (v, c) => c ? `<b>${f1(v)}M</b><span class="cn"> · ${c}</span>` : '<span class="cn">—</span>';
+  const kpi = (l,v,u,s,dark) => `<div class="k${dark?' dark':''}"><div class="kl">${l}</div><div class="kv">${v}<small>${u}</small></div><div class="ks">${s}</div></div>`;
+  const top = G[0], con = T.v.Contracted||0;
+  const head = `<div class="blk"><div class="eyebrow">ARX Development · Broker achievement</div><h1 style="font-size:20pt">Broker achievement report</h1>
+    <div class="sub">${brPeriod()}${S.brpt.project?' · '+esc(S.brpt.project):''}${S.brpt.only?' · broker companies only':' · all sources'} · generated ${rFmt(todayISO())}</div>
+    <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-top:4mm">${kpi(S.brpt.only?'Broker companies':'Sources', G.length, '', `${top?esc(top.name)+' leads with '+f1(top.act)+'M':''}`, 1)}${kpi('Transactions', T.n, '', `active · ${T.c.Cancelled||0} cancelled not counted`)}${kpi('Total value', f1(T.act), 'M EGP', 'active deals')}${kpi('Contracted', f1(con), 'M EGP', `${T.c.Contracted||0} deals · ${T.act?(con/T.act*100).toFixed(1):0}% of value`)}</div></div>`;
+  const sumTbl = `<div class="blk"><h2>Summary by broker</h2><p class="hint">Value in millions EGP · number of deals · Total excludes cancelled · share = % of the total value</p>
+    <table class="ach"><thead><tr><th>Broker</th><th class="n">Deals</th><th class="n">Total value</th><th class="n">Share</th>${BR_ST.map(s=>`<th class="n">${s==='Contract in Progress'?'Contract in prog.':s}</th>`).join('')}</tr></thead><tbody>
+    ${G.map(g=>`<tr><td><b>${esc(g.name)}</b></td><td class="n">${g.n}</td><td class="n tot"><b>${M(g.act)}</b></td><td class="n">${(g.share*100).toFixed(1)}%</td>${BR_ST.map(s=>`<td class="n${s==='Cancelled'?' cx':''}">${cell(g.v[s]||0, g.c[s]||0)}</td>`).join('')}</tr>`).join('')}
+    </tbody><tfoot><tr><td>Total</td><td class="n">${T.n}</td><td class="n">${M(T.act)}</td><td class="n">100%</td>${BR_ST.map(s=>`<td class="n">${cell(T.v[s]||0, T.c[s]||0)}</td>`).join('')}</tr></tfoot></table></div>`;
+  const dHead = `<thead><tr><th>Unit · Bldg</th><th>Client</th><th>Status</th><th class="n">Selling price</th><th>Reserved</th><th>Contract</th><th>Salesperson</th></tr></thead>`;
+  const dRow = d => `<tr><td>${esc(d.unit)}${d.building?' · '+esc(d.building):''}</td><td>${esc(nameOf(d))}</td><td><i class="dot" style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</td><td class="n">${M(num(d.selling_price))}</td><td>${d.reservation_date?fd(d.reservation_date):'—'}</td><td>${d.contract_date?fd(d.contract_date):'—'}</td><td>${esc(list(d.sales).join(' / '))}</td></tr>`;
+  // pages
+  const page = (body, n, N) => `<section class="pg land"><div class="lhd"><img src="${LOGO}" alt="ARX Development"><span>Broker achievement report</span></div><div class="body">${body}</div><div class="lft">ARX Development · ${brPeriod()} · Page ${n} of ${N}</div></section>`;
+  host.innerHTML = page('<div id="rMeasure"></div>', 1, 1); const meas = $('#rMeasure'); meas.style.display = 'flow-root'; const H = meas.parentElement.clientHeight - 6;
+  const hOf = html => { meas.innerHTML = html; return meas.scrollHeight; };
+  const pages = []; let cur = '';
+  const push = html => { if (cur && hOf(cur+html) > H) { pages.push(cur); cur = ''; } cur += html; };
+  push(head); push(sumTbl);
+  for (const g of G) {
+    const title = first => `<h2>${esc(g.name)}${first?'':' (continued)'}</h2>${first?`<p class="hint">${g.n} active deals · ${M(g.act)} EGP${g.c.Cancelled?` · ${g.c.Cancelled} cancelled`:''}</p>`:''}`;
+    const foot = `<tr class="rgt"><td colspan="3">Total ${esc(g.name)} (active)</td><td class="n">${M(g.act)}</td><td colspan="3"></td></tr>`;
+    const tbl = (rs, first, last) => `<div class="blk">${title(first)}<table class="ctab">${dHead}<tbody>${rs.join('')}${last?foot:''}</tbody></table></div>`;
+    let rows = [], first = true;
+    for (const d of g.deals) { const r = dRow(d);
+      if (rows.length && hOf(cur + tbl([...rows, r], first, false)) > H) { cur += tbl(rows, first, false); pages.push(cur); cur = ''; rows = []; first = false; }
+      else if (!rows.length && cur && hOf(cur + tbl(g.deals.slice(0, 3).map(dRow), first, false)) > H) { pages.push(cur); cur = ''; }
+      rows.push(r); }
+    if (cur && hOf(cur + tbl(rows, first, true)) > H) { pages.push(cur); cur = ''; first = first && rows.length===g.deals.length ? first : false; }
+    cur += tbl(rows, first, true);
+  }
+  pages.push(cur);
+  host.innerHTML = pages.map((b,i) => page(b, i+1, pages.length)).join('');
+}
+async function brokerReportExcel(){
+  const {G, T} = brokerData(); if (!G.length) return toast('No deals in this period');
+  try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); } catch(e){ return toast('Could not load the Excel tool – check your connection'); }
+  const hdr = ['Broker','Deals','Total value','Share', ...BR_ST.flatMap(s => [s+' (deals)', s+' (value)'])];
+  const row = g => [g.name, g.n, Math.round(g.act), g.share, ...BR_ST.flatMap(s => [g.c[s]||0, Math.round(g.v[s]||0)])];
+  const A1 = [['Broker achievement report'], [`${brPeriod()}${S.brpt.project?' · '+S.brpt.project:''}${S.brpt.only?' · broker companies only':''}`], ['ARX Development · generated '+fd(todayISO())], [], hdr, ...G.map(row), ['Total', T.n, Math.round(T.act), 1, ...BR_ST.flatMap(s => [T.c[s]||0, Math.round(T.v[s]||0)])]];
+  const ws1 = XLSX.utils.aoa_to_sheet(A1);
+  for (let r = 5; r < A1.length; r++) hdr.forEach((h, c) => { const cl = ws1[XLSX.utils.encode_cell({r, c})]; if (cl && cl.t==='n') cl.z = c===3 ? '0.0%' : '#,##0'; });
+  ws1['!cols'] = hdr.map((h,i) => ({wch: i===0 ? 26 : Math.max(10, h.length+2)}));
+  const A2 = [['Broker','Building','Unit','Client','Status','Selling price','Reservation date','Contract date','Salesperson','Project']];
+  for (const g of G) for (const d of g.deals) A2.push([g.name, d.building||'', d.unit||'', nameOf(d), d.status, num(d.selling_price), d.reservation_date||'', d.contract_date||'', list(d.sales).join(' / '), d.project||'']);
+  const ws2 = XLSX.utils.aoa_to_sheet(A2); for (let r = 1; r < A2.length; r++) { const cl = ws2[XLSX.utils.encode_cell({r, c:5})]; if (cl) cl.z = '#,##0'; }
+  ws2['!cols'] = [26,10,8,28,20,14,16,16,26,18].map(wch => ({wch})); ws2['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:0,c:9}})};
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws1, 'Summary'); XLSX.utils.book_append_sheet(wb, ws2, 'Deals');
+  const out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  try { await S.dl.save({filename:`ARX Broker achievement ${todayISO()}.xlsx`, data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}); toast('Excel file downloaded'); } catch(e){ toast('Download cancelled'); }
+}
+
 function rpPdf(cfg){
   const R = rpData(cfg); if (!R.cols.length) return toast('Add at least one column');
   const land = R.cols.length > 7;
