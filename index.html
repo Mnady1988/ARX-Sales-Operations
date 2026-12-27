@@ -629,7 +629,7 @@ function reportBuild(){
     return `<tr><td>${esc(d.unit)}${d.building?' · '+esc(d.building):''}</td><td><i class="dot" style="background:${SCOL[d.status]||'#999'}"></i>${esc(d.status)}</td><td>${esc(sn)}${list(d.sales).length>1?' (50/50)':''}</td><td>${esc(d.broker||d.channel||'')}</td><td class="n">${lp?Math.round(lp).toLocaleString('en-US'):'—'}</td><td class="n">${s_?Math.round(s_).toLocaleString('en-US'):'—'}</td><td class="n">${lp&&s_?((1-s_/lp)*100).toFixed(1)+'%':'—'}</td><td class="n">${bc?Math.round(bc).toLocaleString('en-US'):'—'}</td><td>${rDate(d)?new Date(rDate(d)+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',timeZone:'UTC'}):'—'}</td></tr>`; });
   const thead = `<thead><tr><th>Unit · Bldg</th><th>Status</th><th>Salesperson</th><th>Source</th><th class="n">List price</th><th class="n">Selling price</th><th class="n">Disc.</th><th class="n">Broker com.</th><th>Date</th></tr></thead>`;
   const tfoot = `<tfoot><tr><td colspan="4">Total active (${dl(act.length)})</td><td class="n">${Math.round(act.reduce((t,d)=>t+num(d.list_price),0)).toLocaleString('en-US')}</td><td class="n">${Math.round(tot).toLocaleString('en-US')}</td><td></td><td class="n">${Math.round(act.reduce((t,d)=>t+(d.channel!=='Direct'?sp(d)*num(d.broker_com):0),0)).toLocaleString('en-US')}</td><td></td></tr></tfoot>`;
-  const notes = sec('Notes on the data','',`<ul class="notes"><li>Deals are included by reservation date (contract date when there is no reservation date)${R.project?`, for ${esc(R.project)} only`:''}. Totals exclude cancelled deals. Value = selling price in EGP.</li><li>Shared deals count 50/50 between the people on them; company totals count each deal once.</li><li>Commission follows the policy in the system and is earned only on contracted deals. Broker com. = selling price × the broker rate on the deal.</li><li>Client names and mobile numbers are left out of this report.</li></ul>`);
+  const notes = sec('Notes on the data','',`<ul class="notes"><li>Contracted only uses the contract date; otherwise deals are included by reservation date.(contract date when there is no reservation date)${R.project?`, for ${esc(R.project)} only`:''}. Totals exclude cancelled deals. Value = selling price in EGP.</li><li>Shared deals count 50/50 between the people on them; company totals count each deal once.</li><li>Commission follows the policy in the system and is earned only on contracted deals. Broker com. = selling price × the broker rate on the deal.</li><li>Client names and mobile numbers are left out of this report.</li></ul>`);
   // paginate: measure blocks inside a page body, flow them, split the deals table by rows
   const page = (body, n, N) => `<section class="pg">${RPT_IMG?`<img class="wm" src="${RPT_IMG.mark}"><img class="hd" src="${RPT_IMG.header}"><img class="ft" src="${RPT_IMG.footer}">`:'<div class="hdf"></div>'}<div class="body">${body}</div><div class="pgn">Sales Report · ${rPeriod()} · Page ${n} of ${N}</div></section>`;
   host.innerHTML = page('<div id="rMeasure"></div>',1,1); const meas = $('#rMeasure'), H = meas.parentElement.clientHeight;
@@ -882,21 +882,22 @@ async function rpExcel(cfg){
 }
 /* ---------- broker achievement report (summary + every deal, one document) ---------- */
 function brokerReportOpen(){
-  const ds = S.deals.map(rDate).filter(Boolean).sort();
-  const R = S.brpt = S.brpt || {from: ds[0]||'', to: ds[ds.length-1]||'', project:'', only:true};
+  const ds = S.deals.flatMap(d => [rDate(d), d.contract_date]).filter(Boolean).sort();
+  const R = S.brpt = S.brpt || {from: ds[0]||'', to: ds[ds.length-1]||'', project:'', only:true, con:true};
   let w = $('#rptWrap'); if (!w) { w = document.createElement('div'); w.id = 'rptWrap'; document.body.appendChild(w); }
   w.innerHTML = `<div class="rtool"><b style="font-family:Poppins;color:#0F5B8E">Broker achievement report</b>
     <label>From <input type="date" id="b_from" value="${esc(R.from)}"></label><label>To <input type="date" id="b_to" value="${esc(R.to)}"></label>
     <select id="b_proj" aria-label="Project">${opts(projects(),R.project,'All projects')}</select>
     <label><input type="checkbox" id="b_only" ${R.only?'checked':''}> Broker companies only</label>
+    <label><input type="checkbox" id="b_con" ${R.con!==false?'checked':''}> Contracted only</label>
     <label><input type="checkbox" id="b_det" ${R.det?'checked':''}> Include every deal</label>
     <span style="flex:1"></span><button class="btn" id="b_xlsx">Export Excel</button><button class="btn pri" id="b_pdf">Download PDF</button><button class="btn" id="b_close">Close</button></div>
-    <div class="rhelp small">In the print window choose <b>Save as PDF</b> as the destination. Deals are included by reservation date.</div><div id="rPages"></div>`;
+    <div class="rhelp small">In the print window choose <b>Save as PDF</b> as the destination. Contracted only uses the contract date; otherwise deals are included by reservation date.</div><div id="rPages"></div>`;
   document.body.classList.add('rpt-open');
   let ps = $('#rpPageSize'); if (!ps) { ps = document.createElement('style'); ps.id = 'rpPageSize'; document.head.appendChild(ps); }
   ps.textContent = '@media print{@page{size:A4 landscape;margin:0}}';
-  const upd = () => { R.from = $('#b_from').value; R.to = $('#b_to').value; R.project = $('#b_proj').value; R.only = $('#b_only').checked; R.det = $('#b_det').checked; brokerReportBuild(); };
-  ['b_from','b_to','b_proj','b_only','b_det'].forEach(id => $('#'+id).onchange = upd);
+  const upd = () => { R.from = $('#b_from').value; R.to = $('#b_to').value; R.project = $('#b_proj').value; R.only = $('#b_only').checked; R.det = $('#b_det').checked; R.con = $('#b_con').checked; brokerReportBuild(); };
+  ['b_from','b_to','b_proj','b_only','b_det','b_con'].forEach(id => $('#'+id).onchange = upd);
   $('#b_close').onclick = () => { w.remove(); ps.textContent = ''; document.body.classList.remove('rpt-open'); };
   $('#b_pdf').onclick = () => { const t = document.title; document.title = `ARX Broker achievement - ${brPeriod()}`; window.print(); document.title = t; };
   $('#b_xlsx').onclick = brokerReportExcel;
@@ -906,7 +907,7 @@ const brPeriod = () => `${rFmt(S.brpt.from)||'start'} – ${rFmt(S.brpt.to)||'to
 const BR_ST = [...RST, 'Cancelled'];
 function brokerData(){
   const R = S.brpt, src = d => d.broker && d.channel!=='Direct' ? d.broker : (d.channel==='Employee' ? 'Employee sales' : 'Direct (no broker)');
-  const deals = S.deals.filter(d => { const x = rDate(d); return (!R.from || x >= R.from) && (!R.to || x <= R.to) && (!R.project || d.project===R.project) && (!R.only || (d.broker && d.channel!=='Direct')); });
+  const deals = S.deals.filter(d => { const x = R.con!==false ? (d.contract_date || rDate(d)) : rDate(d); return (!R.from || x >= R.from) && (!R.to || x <= R.to) && (!R.project || d.project===R.project) && (!R.only || (d.broker && d.channel!=='Direct')) && (R.con===false || d.status==='Contracted'); });
   const m = new Map();
   for (const d of deals) { const k = src(d), g = m.get(k) || {name:k, v:{}, c:{}, deals:[]}; g.v[d.status] = (g.v[d.status]||0) + num(d.selling_price); g.c[d.status] = (g.c[d.status]||0) + 1; g.deals.push(d); m.set(k, g); }
   const G = [...m.values()]; G.forEach(g => { g.act = RST.reduce((t,s)=>t+(g.v[s]||0),0); g.n = RST.reduce((t,s)=>t+(g.c[s]||0),0); });
@@ -920,9 +921,15 @@ function brokerReportBuild(){
   if (!G.length) { host.innerHTML = '<div class="empty" style="background:#fff;max-width:297mm;margin:0 auto">No deals in this period.</div>'; return; }
   const cell = (v, c) => c ? `<b>${c}</b><span class="cn"> · ${f1(v)}M</span>` : '<span class="cn">—</span>';
   const con = T.v.Contracted||0;
-  const head = `<div class="blk bh"><div><h1>Broker achievement</h1><div class="sub">${brPeriod()}${S.brpt.project?' · '+esc(S.brpt.project):''}</div></div>
+  const CO = S.brpt.con!==false;
+  const head = CO ? `<div class="blk bh"><div><h1>Broker achievement · Contracted</h1><div class="sub">${brPeriod()}${S.brpt.project?' · '+esc(S.brpt.project):''} · by contract date</div></div>
+    <div class="bk"><span><b>${T.n}</b> contracted deals</span><span><b>${f1(T.act)}M</b> EGP</span><span><b>${G.length}</b> ${S.brpt.only?'brokers':'sources'}</span></div></div>`
+  : `<div class="blk bh"><div><h1>Broker achievement</h1><div class="sub">${brPeriod()}${S.brpt.project?' · '+esc(S.brpt.project):''}</div></div>
     <div class="bk"><span><b>${T.n}</b> deals</span><span><b>${f1(T.act)}M</b> EGP</span><span><b>${f1(con)}M</b> contracted (${T.c.Contracted||0})</span><span><b>${G.length}</b> ${S.brpt.only?'brokers':'sources'}</span></div></div>`;
-  const sumTbl = `<div class="blk"><table class="ach bs"><thead><tr><th>Broker</th><th class="n">Deals</th><th class="n">Value (EGP)</th><th class="n">Share</th>${BR_ST.map(s=>`<th class="n">${s==='Contract in Progress'?'In progress':s}</th>`).join('')}</tr></thead><tbody>
+  const sumTbl = CO ? `<div class="blk"><table class="ach bs"><thead><tr><th>Broker</th><th class="n">Contracted deals</th><th class="n">Value (EGP)</th><th class="n">Share</th><th class="n">Average deal</th></tr></thead><tbody>
+    ${G.map(g=>`<tr><td><b>${esc(g.name)}</b></td><td class="n"><b>${g.n}</b></td><td class="n tot"><b>${M(g.act)}</b></td><td class="n">${(g.share*100).toFixed(0)}%</td><td class="n">${M(g.act/g.n)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td>Total</td><td class="n">${T.n}</td><td class="n">${M(T.act)}</td><td class="n">100%</td><td class="n">${T.n?M(T.act/T.n):''}</td></tr></tfoot></table></div>`
+  : `<div class="blk"><table class="ach bs"><thead><tr><th>Broker</th><th class="n">Deals</th><th class="n">Value (EGP)</th><th class="n">Share</th>${BR_ST.map(s=>`<th class="n">${s==='Contract in Progress'?'In progress':s}</th>`).join('')}</tr></thead><tbody>
     ${G.map(g=>`<tr><td><b>${esc(g.name)}</b></td><td class="n"><b>${g.n}</b></td><td class="n tot"><b>${M(g.act)}</b></td><td class="n">${(g.share*100).toFixed(0)}%</td>${BR_ST.map(s=>`<td class="n${s==='Cancelled'?' cx':''}">${cell(g.v[s]||0, g.c[s]||0)}</td>`).join('')}</tr>`).join('')}
     </tbody><tfoot><tr><td>Total</td><td class="n">${T.n}</td><td class="n">${M(T.act)}</td><td class="n">100%</td>${BR_ST.map(s=>`<td class="n">${cell(T.v[s]||0, T.c[s]||0)}</td>`).join('')}</tr></tfoot></table>
     <p class="hint" style="margin-top:1.5mm">Each status shows number of deals · value in millions. Deals and value exclude cancelled.</p></div>`;
@@ -944,9 +951,10 @@ function brokerReportBuild(){
 async function brokerReportExcel(){
   const {G, T} = brokerData(); if (!G.length) return toast('No deals in this period');
   try { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); } catch(e){ return toast('Could not load the Excel tool – check your connection'); }
-  const hdr = ['Broker','Deals','Total value','Share', ...BR_ST.flatMap(s => [s+' (deals)', s+' (value)'])];
-  const row = g => [g.name, g.n, Math.round(g.act), g.share, ...BR_ST.flatMap(s => [g.c[s]||0, Math.round(g.v[s]||0)])];
-  const A1 = [['Broker achievement report'], [`${brPeriod()}${S.brpt.project?' · '+S.brpt.project:''}${S.brpt.only?' · broker companies only':''}`], ['ARX Development · generated '+fd(todayISO())], [], hdr, ...G.map(row), ['Total', T.n, Math.round(T.act), 1, ...BR_ST.flatMap(s => [T.c[s]||0, Math.round(T.v[s]||0)])]];
+  const CO = S.brpt.con!==false, STS = CO ? [] : BR_ST;
+  const hdr = ['Broker', CO?'Contracted deals':'Deals', 'Total value','Share', ...(CO?['Average deal']:[]), ...STS.flatMap(s => [s+' (deals)', s+' (value)'])];
+  const row = g => [g.name, g.n, Math.round(g.act), g.share, ...(CO?[g.n?Math.round(g.act/g.n):0]:[]), ...STS.flatMap(s => [g.c[s]||0, Math.round(g.v[s]||0)])];
+  const A1 = [['Broker achievement report'], [`${brPeriod()}${S.brpt.project?' · '+S.brpt.project:''}${S.brpt.only?' · broker companies only':''}${CO?' · contracted only (by contract date)':''}`], ['ARX Development · generated '+fd(todayISO())], [], hdr, ...G.map(row), ['Total', T.n, Math.round(T.act), 1, ...(CO?[T.n?Math.round(T.act/T.n):0]:[]), ...STS.flatMap(s => [T.c[s]||0, Math.round(T.v[s]||0)])]];
   const ws1 = XLSX.utils.aoa_to_sheet(A1);
   for (let r = 5; r < A1.length; r++) hdr.forEach((h, c) => { const cl = ws1[XLSX.utils.encode_cell({r, c})]; if (cl && cl.t==='n') cl.z = c===3 ? '0.0%' : '#,##0'; });
   ws1['!cols'] = hdr.map((h,i) => ({wch: i===0 ? 26 : Math.max(10, h.length+2)}));
