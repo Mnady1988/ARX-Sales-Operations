@@ -642,7 +642,7 @@ const cliDeals = c => S.deals.filter(d => d.client_id===c.id || list(d.partner_i
 const ctStep = (d, k) => (((d.contract||{}).steps||{})[k]||{});
 const RSRC = {
   deals: {label:'Deals', perm:'deals_view', deal:true,
-    rows:(cfg, ok) => S.deals.filter(ok),
+    rows:(cfg, ok) => S.deals.filter(d => ok(d) && (!cfg.brokerOnly || (d.broker && d.channel!=='Direct'))),
     cols:[C('reservation_date','Reservation date','date',d=>d.reservation_date), C('contract_date','Contract date','date',d=>d.contract_date), C('month','Month','text',d=>resMonth(d)?mLabel(resMonth(d)):''),
       C('project','Project','text',d=>d.project), C('building','Building','text',d=>d.building), C('unit','Unit','text',d=>d.unit), C('floor','Floor','text',d=>d.floor), C('bua','BUA (m²)','num',d=>num(d.bua)||''),
       C('status','Status','text',d=>d.status), C('stage','Contract stage','text',d=>ctLabel(d)), C('ten_date','10% due on','date',d=>tenInfo(d).date||''), C('ten_state','10% status','text',d=>({passed:'Date passed',upcoming:'Upcoming',never:'Plan never reaches 10%',none:'No payment plan'})[tenInfo(d).state]), C('settlement','Settlement','money',d=>d.settlement?num(d.settlement.amount):''),
@@ -684,6 +684,20 @@ const RSRC = {
       C('delivered','Delivered / shipped','date',d=>ctStep(d,'delivered').at), C('method','Delivery','text',d=>ctStep(d,'delivered').method), C('courier','Courier','text',d=>ctStep(d,'delivered').courier), C('tracking','Tracking no.','text',d=>ctStep(d,'delivered').tracking),
       C('contract_date','Contract date','date',d=>d.contract_date), C('selling_price','Selling price','money',d=>num(d.selling_price)||''), C('sales','Salesperson','text',d=>list(d.sales).join(' / '))],
     def:['project','building','unit','client','stage','days','late','printed','client_signed','company_signed','delivered']},
+  brokers: {label:'Broker achievement', perm:'deals_view', deal:true,
+    rows:(cfg, ok) => { const m = new Map(), D = S.deals.filter(ok), L = allLines().filter(l => l.role==='broker' && ok(l.deal));
+      for (const d of D) { const k = d.broker || (d.channel==='Employee' ? 'Employee sales' : 'Direct (no broker)'), g = m.get(k) || {name:k, broker:!!d.broker, v:{}, c:{}, due:0, okDue:0, paid:0, out:0};
+        g.v[d.status] = (g.v[d.status]||0) + num(d.selling_price); g.c[d.status] = (g.c[d.status]||0) + 1; m.set(k, g); }
+      for (const l of L) { const g = m.get(l.name); if (g) { g.due += l.due; g.paid += l.pdAmt; if (l.ok) { g.okDue += l.due; g.out += l.out; } } }
+      const A = [...m.values()].filter(g => g.broker || !cfg.onlyBrokers);
+      A.forEach(g => { g.act = RST.reduce((t,s)=>t+(g.v[s]||0),0); g.n = RST.reduce((t,s)=>t+(g.c[s]||0),0); });
+      const tot = A.reduce((t,g)=>t+g.act,0); A.forEach(g => g.share = tot ? g.act/tot : ''); return A; },
+    cols:[C('name','Broker / source','text',g=>g.name), C('n','Transactions','num',g=>g.n), C('act','Total value','money',g=>g.act), C('share','Share of total','pct',g=>g.share),
+      C('avg','Average deal','money',g=>g.n?g.act/g.n:''),
+      ...RST.map(s => C('c_'+s, s+' (deals)', 'num', g=>g.c[s]||'')), ...RST.map(s => C('v_'+s, s+' (value)', 'money', g=>g.v[s]||'')),
+      C('c_Cancelled','Cancelled (deals)','num',g=>g.c.Cancelled||''), C('v_Cancelled','Cancelled (value)','money',g=>g.v.Cancelled||''),
+      C('due','Commission (all)','money',g=>g.due||''), C('okDue','Commission eligible','money',g=>g.okDue||''), C('paid','Commission paid','money',g=>g.paid||''), C('out','Outstanding (eligible)','money',g=>g.out||'')],
+    def:['name','n','act','share','c_Contracted','c_Contract in Progress','c_Reserved','c_Deposit','c_Hold','c_Cancelled']},
   payments: {label:'Client payments', perm:'clients_view', deal:true,
     rows:(cfg, ok) => { const dealF = cfg.project||cfg.statuses.length||cfg.sales||cfg.manager||cfg.director||cfg.broker, ok2 = rpDealOk({...cfg, from:'', to:''});
       return (S.payments||[]).filter(p => (!cfg.from || (p.date||'') >= cfg.from) && (!cfg.to || (p.date||'') <= cfg.to) && (!cfg.pkind || (cfg.pkind==='refund' ? p.kind==='refund' : p.kind!=='refund'))
@@ -708,6 +722,9 @@ const RP_PRESETS = [
   ['Broker commission', () => ({src:'commissions', role:'broker', group:'name', cols:['month','name','building','unit','client','status','com','tax','inc','due','eligible','paid','paid_pct','out']})],
   ['Achievement by salesperson', () => ({src:'people', prole:'sales'})],
   ['Achievement by manager', () => ({src:'people', prole:'manager'})],
+  ['Broker achievement – deals', () => ({src:'brokers', onlyBrokers:true, sort:'act', dir:'desc'})],
+  ['Broker achievement – value', () => ({src:'brokers', onlyBrokers:true, sort:'act', dir:'desc', cols:['name','n','act','share','v_Contracted','v_Contract in Progress','v_Reserved','v_Deposit','v_Hold','v_Cancelled']})],
+  ['Broker sales by status – every deal', () => ({src:'deals', brokerOnly:true, group:'broker', sort:'selling_price', dir:'desc', cols:['broker','status','building','unit','client','selling_price','reservation_date','contract_date','sales']})],
   ['Late contracts', () => ({src:'contracts', late:true})],
   ['Collections this month', () => ({src:'payments', from:todayISO().slice(0,8)+'01', to:todayISO(), group:'project'})],
   ['Client list', () => ({src:'clients'})]
@@ -740,7 +757,7 @@ const rpFilterText = cfg => { const s = RSRC[cfg.src], p = [];
   if (cfg.project) p.push(cfg.project); if (cfg.statuses.length) p.push(cfg.statuses.join(', '));
   for (const k of ['sales','manager','director','broker']) if (cfg[k]) p.push(cfg[k]);
   if (cfg.src==='commissions') { if (cfg.role) p.push(ROLES[cfg.role]+'s'); if (cfg.el) p.push({ok:'Eligible only',no:'Not eligible yet',out:'Not fully paid',payable:'Eligible and not fully paid'}[cfg.el]); }
-  if (cfg.src==='people') p.push(ROLES[cfg.prole||'sales']+'s'); if (cfg.src==='contracts' && cfg.late) p.push('Late only'); if (cfg.q) p.push(`"${cfg.q}"`);
+  if (cfg.src==='people') p.push(ROLES[cfg.prole||'sales']+'s'); if (cfg.src==='brokers' && cfg.onlyBrokers) p.push('Broker companies only'); if (cfg.src==='deals' && cfg.brokerOnly) p.push('Broker deals only'); if (cfg.src==='contracts' && cfg.late) p.push('Late only'); if (cfg.q) p.push(`"${cfg.q}"`);
   return `${s.label}${p.length?' · '+p.join(' · '):''}`; };
 const rpCell = (c, v) => v==='' ? '' : c.t==='money' ? fm(v) : c.t==='pct' ? (v*100).toFixed(1)+'%' : c.t==='date' ? fd(v) : c.t==='num' ? (+v).toLocaleString('en-US',{maximumFractionDigits:1}) : esc(v);
 function rpTable(R, limit){
@@ -783,6 +800,8 @@ function reportsView(){
          <label>Eligibility<select id="rp_el">${[['','All'],['ok','Eligible only'],['no','Not eligible yet'],['payable','Eligible & not fully paid'],['out','Not fully paid']].map(([k,v])=>`<option value="${k}" ${cfg.el===k?'selected':''}>${v}</option>`).join('')}</select></label>`:''}
        ${cfg.src==='people'?`<label>People<select id="rp_prole">${['sales','manager','director'].map(k=>`<option value="${k}" ${cfg.prole===k?'selected':''}>${ROLES[k]}s</option>`).join('')}</select></label>`:''}
        ${cfg.src==='contracts'?`<label class="rck"><input type="checkbox" id="rp_late" ${cfg.late?'checked':''}> Late only</label>`:''}
+       ${cfg.src==='brokers'?`<label class="rck"><input type="checkbox" id="rp_ob" ${cfg.onlyBrokers?'checked':''}> Broker companies only (hide direct &amp; employee sales)</label>`:''}
+       ${cfg.src==='deals'?`<label class="rck"><input type="checkbox" id="rp_bo" ${cfg.brokerOnly?'checked':''}> Broker deals only</label>`:''}
        ${cfg.src==='clients'?`<label>Search<input id="rp_q" value="${esc(cfg.q)}" placeholder="Name, mobile, ID…"></label>`:''}
      </div>
      ${deal?`<div class="rrow rsts"><span class="small mute">Deal status:</span>${STATUSES.map(s=>`<label class="rck"><input type="checkbox" class="rp_st" value="${esc(s)}" ${cfg.statuses.includes(s)?'checked':''}> ${esc(s)}</label>`).join('')}<span class="small mute">(none ticked = all)</span></div>`:''}
@@ -809,6 +828,8 @@ function bindReports(){
   for (const [id, k] of [['rp_df','dateField'],['rp_from','from'],['rp_to','to'],['rp_proj','project'],['rp_sales','sales'],['rp_manager','manager'],['rp_director','director'],['rp_broker','broker'],['rp_role','role'],['rp_el','el'],['rp_prole','prole'],['rp_q','q'],['rp_pkind','pkind'],['rp_group','group'],['rp_sort','sort'],['rp_dir','dir']])
     { const e = $('#'+id); if (e) e.onchange = () => set(k, e.value); }
   const late = $('#rp_late'); if (late) late.onchange = () => set('late', late.checked);
+  const ob = $('#rp_ob'); if (ob) ob.onchange = () => set('onlyBrokers', ob.checked);
+  const bo = $('#rp_bo'); if (bo) bo.onchange = () => set('brokerOnly', bo.checked);
   document.querySelectorAll('.rp_st').forEach(c => c.onchange = () => set('statuses', [...document.querySelectorAll('.rp_st:checked')].map(x=>x.value)));
   $('#rp_add').onchange = e => { if (e.target.value) set('cols', [...cfg.cols, e.target.value]); };
   document.querySelectorAll('.rpRm').forEach(b => b.onclick = () => set('cols', cfg.cols.filter(k=>k!==b.dataset.k)));
