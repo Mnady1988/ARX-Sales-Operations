@@ -78,6 +78,8 @@ tfoot td{font-weight:600;border-top:2px solid var(--amber)}
 .foot{position:sticky;bottom:-90px;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;z-index:30;display:none}
 .chk{width:20px;height:20px;min-height:0;accent-color:var(--navy)}
+.bulkbar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(1150px,96vw);z-index:40;background:#fff;border:1px solid var(--line,#d9dee4);border-top:3px solid var(--amber,#E3A22C);border-radius:10px;box-shadow:0 -4px 16px #0002;padding:10px 14px}
+.bulkbar .bkin{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 details.person{border-bottom:1px solid var(--line)}
 details.person summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(140px,2fr) repeat(7,minmax(80px,1fr));gap:8px;padding:10px 8px;align-items:center;font-size:13.5px}
 details.person summary::-webkit-details-marker{display:none}
@@ -281,7 +283,7 @@ async function opsMove(){   // older versions kept the operations amounts inside
 }
 const opsTeam = () => !can('commissions_ops') ? [] : Array.isArray(S.opsTeam) ? S.opsTeam : Array.isArray(policy().ops) ? policy().ops : OPS_DEF;
 const S = {deals:[], people:[], brokers:[], clients:[], policy:null, loaded:{deals:false,people:false,brokers:false,clients:false,policy:false}, db:null, dl:null, assets:null, cq:'',
-  f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:'',status:'',pd:'',cyc:''}, cmOpen:new Set()};
+  f:{month:'',project:'',q:'',status:'',ct:'',sales:'',manager:'',director:''}, cm:{month:'',role:'',el:'',status:'',pd:'',cyc:''}, cmOpen:new Set(), cmSel:new Set()};
 
 /* ---------- users & permissions ---------- */
 const PERMS = [
@@ -467,7 +469,7 @@ async function del(path){ try { await S.db.doc(path).delete(); return true; } ca
 /* ---------- routing ---------- */
 const VIEWS = {dashboard, deals, clients, commissions, team, policyView, users:usersView, reports:reportsView};
 function route(){ const h=(location.hash||'#dashboard').slice(1); if (TABS[h] && TABS[h]()) return h; return Object.keys(TABS).find(t => TABS[t]()) || ''; }
-function render(){
+function render(){ document.body.style.paddingBottom = '';
   const r = route();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href')==='#'+r));
   bellUpdate();
@@ -1259,22 +1261,64 @@ ${pfSelects()}
   </div>
   ${(!S.cm.role || ['sales','manager','director'].includes(S.cm.role)) ? cmSection('Sales team · commission & incentive', 'Salespeople, managers and directors', GT, 'No team commission here.') : ''}
   ${(!S.cm.role || S.cm.role==='broker') ? cmSection('Broker companies', 'Net of the 5% tax unless the broker is exempt', GB, 'No broker commission here.') : ''}
+  ${can('commissions_pay')?'<div id="bulkBar" class="bulkbar" hidden></div>':''}
   ${can('commissions_ops') && (!S.cm.role || S.cm.role==='ops') ? cmSection('Operations team', 'Fixed amount per contract on every deal, whatever the source – employee sales included', GO, 'No operations commission here.') : ''}`;
 }
 const pctBar = v => `<div class="pbar" title="${(v*100).toFixed(1)}% paid"><b>${+(v*100).toFixed(1)}%</b><i><s style="width:${Math.round(v*100)}%"></s></i></div>`;
 function cmSection(title, sub, A, emptyMsg){
-  const T = cmTot(A), br = A.length && A[0].role==='broker', showCli = can('clients_view') || can('deals_view'), pend = prPending();
+  const SEL = can('commissions_pay'), T = cmTot(A), br = A.length && A[0].role==='broker', showCli = can('clients_view') || can('deals_view'), pend = prPending();
   const payCell = l => `${l.pays.map((p,i)=>`<div class="small" style="white-space:nowrap">${fm(p.amt)} · ${fd(p.at)}${p.early?' <span title="Paid before eligible" style="color:var(--bad)">⚠</span>':''} <button class="lnk payDel" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" data-i="${i}" ${p.legacy?'data-legacy="1"':''} title="Remove this payment" aria-label="Remove payment">✕</button></div>`).join('')}`;
   return `<div class="bar" style="margin:22px 0 10px;justify-content:space-between;border-left:3px solid var(--amber,#E3A22C);padding-left:10px"><div><h3 style="margin:0">${title}</h3><span class="small mute">${sub}</span></div>
     <div class="small" style="text-align:right">Total <b>${fm(T.due)}</b> · Eligible <b>${fm(T.okDue)}</b>${br&&T.tax?` · tax deducted ${fm(T.tax)}`:''}<br>Paid ${fm(T.paid)} · <span style="color:${T.okOut>0.5?'var(--bad)':'inherit'}">Outstanding (eligible) ${fm(T.okOut)}</span></div></div>
   <div class="card scroll" style="padding:0">${A.length?`<div class="phead"><span>${br?'Broker':'Person'}</span><span class="hide-s">Deals</span><span class="hide-s">Sales value</span><span class="hide-s">${br?'Net commission':'Commission'}</span><span class="hide-s">Incentive</span><span>Total</span><span>Eligible now</span><span class="hide-s">Outstanding</span></div>
   ${A.map(x=>`<details class="person" data-k="${esc(x.key)}" ${S.cmOpen.has(x.key)?'open':''}><summary><span><b>${esc(x.name)}</b><br><span class="small mute">${ROLES[x.role]}</span></span><span class="hide-s">${(+x.n.toFixed(1))}</span><span class="hide-s">${fM(x.base)}M</span><span class="hide-s">${fm(x.com-x.tax)}</span><span class="hide-s">${fm(x.inc)}</span><span><b>${fm(x.due)}</b><br><span class="small mute">${x.due>0.5?+(x.paid/x.due*100).toFixed(1):0}% paid</span></span><span>${fm(x.okDue)}</span><span class="hide-s" style="color:${x.okOut>0.5?'var(--bad)':'var(--ok)'}">${fm(x.okOut)}</span></summary>
-    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr><th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th><th class="r">Settlement</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
-    ${x.lines.map(l=>`<tr><td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.fixed?'Fixed':l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td><td class="r" style="color:var(--bad)">${l.settle?'−'+fm(l.settle):''}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
+    <div class="lines scroll">${br?prList(x.name):''}<table><thead><tr>${SEL?`<th style="width:28px">${x.lines.some(l=>l.out>0.5)?`<input type="checkbox" class="chk bulkAll" data-k="${esc(x.key)}" aria-label="Select all units of ${esc(x.name)}" ${x.lines.filter(l=>l.out>0.5).every(l=>S.cmSel.has(selK(l)))?'checked':''}>`:''}</th>`:''}<th>Building · Unit</th>${showCli?'<th>Client</th>':''}<th>Deal</th><th>Contract</th><th>Share</th><th class="r">Base</th><th class="r">Commission</th>${br?'<th class="r">Tax</th><th class="r">Settlement</th>':''}<th class="r">Incentive</th><th class="r">Net due</th><th>Eligible</th><th>Paid</th><th>Paid %</th><th class="r">Outstanding</th><th></th></tr></thead><tbody>
+    ${x.lines.map(l=>`<tr>${SEL?`<td>${l.out>0.5?`<input type="checkbox" class="chk bulkChk" data-s="${esc(selK(l))}" data-k="${esc(x.key)}" aria-label="Select unit ${esc(l.deal.unit)}" ${S.cmSel.has(selK(l))?'checked':''}>`:''}</td>`:''}<td>${l.deal.building?`<span class="mute">${esc(l.deal.building)}</span> `:''}<b>${esc(l.deal.unit)}</b></td>${showCli?`<td>${esc(nameOf(l.deal))}${list(l.deal.partners).length?`<div class="small mute">+ ${esc(list(l.deal.partners).join(' / '))}</div>`:''}</td>`:''}<td class="small">${esc(l.deal.status)}<br><span class="mute">${TYPE[saleType(l.deal)]}</span></td><td>${fd(l.deal.contract_date||l.deal.reservation_date)}</td><td>${l.fixed?'Fixed':l.share<1?'50%':'100%'}</td><td class="r">${fm(l.base)}</td><td class="r">${fm(l.com)}</td>${br?`<td class="r">${l.taxed?'−'+fm(l.tax):'<span class="small mute">Exempt</span>'}</td><td class="r" style="color:var(--bad)">${l.settle?'−'+fm(l.settle):''}</td>`:''}<td class="r">${fm(l.inc)}</td><td class="r"><b>${fm(l.due)}</b></td>
       <td class="small">${l.ok?'<span style="color:var(--ok);font-weight:600">✅ Eligible</span>':`<span style="color:#9a6a00;font-weight:600">⏳ Not yet</span><br><span class="mute">${l.why.map(esc).join('<br>')}</span>`}</td>
       <td>${payCell(l)}</td><td>${pctBar(l.pdPct)}</td><td class="r" style="color:${l.out>0.5?'inherit':'var(--ok)'}">${l.out>0.5?fm(l.out):'Paid ✓'}${pend[l.deal.id+'|'+l.key]?`<div class="small" style="color:#8a5a00">${fm(pend[l.deal.id+'|'+l.key])} in pending request</div>`:''}</td>
       <td>${l.out>0.5?`<button class="btn payBtn" data-deal="${esc(l.deal.id)}" data-key="${esc(l.key)}" style="min-height:30px;font-size:12.5px">Pay…</button>`:''}</td></tr>`).join('')}
     </tbody></table>${x.role==='manager'||x.role==='director'?teamTable(x):''}</div></details>`).join('')}`:`<div class="empty">${emptyMsg}</div>`}</div>`;
+}
+/* ---------- select several units and pay them together ---------- */
+const selK = l => l.deal.id+'|'+l.key+'|'+l.role+'|'+l.name;
+const selLines = () => { const m = new Map(allLines().filter(l => l.out > 0.5).map(l => [selK(l), l])); for (const k of [...S.cmSel]) if (!m.has(k)) S.cmSel.delete(k); return [...S.cmSel].map(k => m.get(k)); };
+function bulkBar(){
+  const bar = $('#bulkBar'); if (!bar) { document.body.style.paddingBottom = ''; return; } const L = selLines();
+  document.body.style.paddingBottom = L.length ? '150px' : '';
+  if (!L.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  const prev = {mode: $('#bk_mode')?.value || 'all', val: $('#bk_val')?.value || '100', date: $('#bk_date')?.value || todayISO()};
+  bar.hidden = false;
+  bar.innerHTML = `<div class="bkin"><b>${plural(L.length,'unit')} selected</b><span class="small">outstanding <b>${fm(L.reduce((t,l)=>t+l.out,0))}</b> EGP</span>
+    <select id="bk_mode" aria-label="Pay as"><option value="all" ${prev.mode==='all'?'selected':''}>Pay all that is left</option><option value="pct" ${prev.mode==='pct'?'selected':''}>% of net due</option></select>
+    <input id="bk_val" inputmode="decimal" style="width:70px" value="${esc(prev.val)}" aria-label="Percent" ${prev.mode==='pct'?'':'hidden'}>
+    <input type="date" id="bk_date" value="${esc(prev.date)}" style="width:150px" aria-label="Payment date">
+    <span id="bk_tot" class="small"></span><span style="flex:1"></span>
+    <button class="btn" type="button" id="bk_clear">Clear selection</button><button class="btn pri" type="button" id="bk_go">Pay selected</button></div><div id="bk_warn"></div>`;
+  const amts = () => { const p = $('#bk_mode').value==='pct' ? Math.max(0, num($('#bk_val').value))/100 : null; return L.map(l => ({l, a: Math.round((p===null ? l.out : Math.min(l.out, l.due*p))*100)/100})); };
+  const upd = () => { $('#bk_val').hidden = $('#bk_mode').value!=='pct'; const A = amts(), early = L.filter(l=>!l.ok);
+    $('#bk_tot').innerHTML = `This payment <b>${fm(A.reduce((t,x)=>t+x.a,0))}</b> EGP`;
+    $('#bk_warn').innerHTML = early.length ? `<div class="note" style="border-color:var(--bad);margin:6px 0 0">⚠ ${plural(early.length,'unit')} not eligible yet: ${early.map(l=>esc(`${l.name} – ${unitOf(l.deal)}`)).join(', ')}. They will be marked as early payments.</div>` : '';
+    const g = $('#bk_go'); delete g.dataset.sure; g.textContent = 'Pay selected'; };
+  $('#bk_mode').onchange = upd; $('#bk_val').oninput = upd; upd();
+  $('#bk_clear').onclick = () => { S.cmSel.clear(); render(); };
+  $('#bk_go').onclick = async () => { const g = $('#bk_go'), A = amts().filter(x => x.a > 0.5); if (!A.length) return toast('Nothing to pay');
+    if (!g.dataset.sure) { g.dataset.sure = 1; g.textContent = `Confirm: pay ${fm(A.reduce((t,x)=>t+x.a,0))} EGP for ${plural(A.length,'unit')}`; return; }
+    g.disabled = true; const at = $('#bk_date').value || todayISO(), byDeal = new Map(); let ok = 0;
+    for (const x of A) { if (!byDeal.has(x.l.deal.id)) byDeal.set(x.l.deal.id, []); byDeal.get(x.l.deal.id).push(x); }
+    for (const [dealId, xs] of byDeal) { const d = S.deals.find(y => y.id===dealId); if (!d) continue;
+      const {id, ...body} = d, payouts = {...(d.payouts||{})}, paid = {...(d.paid||{})};
+      for (const {l, a} of xs) { const prev = l.pays.filter(p=>!p.legacy), leg = l.pays.find(p=>p.legacy);
+        payouts[l.key] = [...prev, ...(leg?[{amt:l.due, at:leg.at}]:[]), {amt:a, at, by:meName(), early:!l.ok}]; delete paid[l.key]; }
+      try { await S.db.doc('deals/'+dealId).set({...body, paid, payouts}); ok += xs.length;
+        for (const {l, a} of xs) if (l.role!=='ops') logAct('payout', `paid ${fm(a)} EGP commission to ${l.name} for ${unitOf(l.deal)}`, {deal:l.deal.id}); }
+      catch(e){ toast('Could not save: '+e.code); } }
+    S.cmSel.clear(); toast(`${plural(ok,'payment')} saved`); render(); };
+}
+function bindBulk(){
+  document.querySelectorAll('.bulkChk').forEach(c => c.onchange = () => { c.checked ? S.cmSel.add(c.dataset.s) : S.cmSel.delete(c.dataset.s);
+    const all = document.querySelector(`.bulkAll[data-k="${CSS.escape(c.dataset.k)}"]`); if (all) all.checked = [...document.querySelectorAll(`.bulkChk[data-k="${CSS.escape(c.dataset.k)}"]`)].every(x=>x.checked); bulkBar(); });
+  document.querySelectorAll('.bulkAll').forEach(a => a.onchange = () => { document.querySelectorAll(`.bulkChk[data-k="${CSS.escape(a.dataset.k)}"]`).forEach(c => { c.checked = a.checked; a.checked ? S.cmSel.add(c.dataset.s) : S.cmSel.delete(c.dataset.s); }); bulkBar(); });
+  bulkBar();
 }
 async function savePayouts(dealId, key, pays, dropLegacy){
   const d = S.deals.find(x=>x.id===dealId); if (!d) return false;
@@ -2238,7 +2282,7 @@ const bind = {
       S.deals.map(d=>[d.reservation_date,d.contract_date,d.project,d.building,d.unit,d.floor,d.status,d.list_price,d.selling_price,num(d.list_price)&&num(d.selling_price)?((1-d.selling_price/d.list_price)*100).toFixed(1):'',d.client,list(d.partners).join(' / '),d.mobile,d.channel,d.broker,num(d.broker_com)*100,num(d.broker_inc)*100,list(d.sales).join(' / '),list(d.managers).join(' / '),list(d.directors).join(' / '),d.note])); },
   commissions(){ onF(); $('#cMonth').onchange=e=>{S.cm.month=e.target.value;render();}; $('#cRole').onchange=e=>{S.cm.role=e.target.value;render();}; $('#cEl').onchange=e=>{S.cm.el=e.target.value;render();}; $('#cCyc').onchange=e=>{S.cm.cyc=e.target.value;render();}; $('#cPd').onchange=e=>{S.cm.pd=e.target.value;render();}; $('#cSt').onchange=e=>{S.cm.status=e.target.value;render();};
     document.querySelectorAll('details.person').forEach(x=>x.ontoggle=()=>{ x.open ? S.cmOpen.add(x.dataset.k) : S.cmOpen.delete(x.dataset.k); });
-    document.querySelectorAll('.payBtn').forEach(b=>b.onclick=()=>payForm(b)); bindPayreqs();
+    document.querySelectorAll('.payBtn').forEach(b=>b.onclick=()=>payForm(b)); bindPayreqs(); bindBulk();
     document.querySelectorAll('.payDel').forEach(b=>b.onclick=async()=>{ if (!b.dataset.sure) { b.dataset.sure=1; b.textContent='Remove?'; return; }
       const l = allLines().find(x=>x.deal.id===b.dataset.deal && x.key===b.dataset.key); if (!l) return;
       const pays = l.pays.filter((p,i)=>i!==+b.dataset.i);
