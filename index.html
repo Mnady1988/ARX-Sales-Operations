@@ -678,6 +678,7 @@ function reportBuild(){
   const pages = []; let cur = '';
   const push = html => { if (cur && hOf(cur+html) > H) { pages.push(cur); cur = ''; } cur += html; };
   blocks.forEach(push);
+  if (cur) { pages.push(cur); cur = ''; } // All deals always starts on its own page
   const head = `<h2>All deals</h2><p class="hint">Sorted by status, then selling price · amounts in EGP</p>`;
   let chunk = [], first = true;
   const tbl = (rs, foot) => `<div class="blk">${first?head:''}<table>${thead}<tbody>${rs.join('')}</tbody>${foot?tfoot:''}</table></div>`;
