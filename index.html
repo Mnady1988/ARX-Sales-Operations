@@ -558,8 +558,6 @@ function dashboard(){
     <div class="card kpi"><div class="l">Cancelled</div><div class="v">${fM(sum(by('Cancelled')))}<small>M</small></div><div class="s">${plural(cnt(by('Cancelled')),'deal')}</div></div>
   </div>
   <div class="grid2">
-    ${dashBrokers(rows)}
-    ${dashDisc(act)}
     <div class="card"><h3>Value by status</h3>${barRows(statusG,STATUSES)}</div>
     <div class="card"><h3>By month (reservation date)</h3>${barRows(monG,PIPE)}${legend(PIPE)}</div>
     <div class="card"><h3>Salespeople</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'sales'),PIPE)}${legend(PIPE)}</div>
@@ -570,6 +568,8 @@ function dashboard(){
       return `<div class="card"><h3>Contracts in progress</h3><div class="small mute">${plural(cd.length,'contract')} not delivered yet${late.length?` · <b style="color:var(--bad)">${late.length} stuck over ${LATE_DAYS} days</b>`:''}</div>
       <div style="display:grid;gap:6px;margin-top:10px">${CWAIT.map(w => { const n = cd.filter(d => ctLabel(d)===w).length; return `<a href="#deals" class="ctGo" data-ct="${w}" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><span>${w}</span><b>${n}</b></a>`; }).join('')}
       ${late.length?`<a href="#deals" class="ctGo" data-ct="Late" style="display:flex;justify-content:space-between;text-decoration:none;color:var(--bad);padding:8px 10px;border:1px solid var(--bad);border-radius:8px"><span>Late (over ${LATE_DAYS} days in the same step)</span><b>${late.length}</b></a>`:''}</div></div>`; })()}
+    ${dashBrokers(rows)}
+    ${dashDisc(act)}
   </div>`;
 }
 
