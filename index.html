@@ -77,6 +77,10 @@ tfoot td{font-weight:600;border-top:2px solid var(--amber)}
 .calc{grid-column:1/-1;background:var(--paper);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
 .foot{position:sticky;bottom:-90px;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;z-index:30;display:none}
+.dtab{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}.dtab th,.dtab td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}.dtab th{font-size:12px;color:var(--mute,#6B7480);font-weight:600}.dtab .r{text-align:right}.dtab tfoot td{font-weight:700;border-bottom:0}
+.shr{display:flex;align-items:center;gap:8px}.shr i{flex:1;height:7px;background:var(--soft);border-radius:4px;overflow:hidden}.shr s{display:block;height:100%;background:var(--navy)}.shr span{font-size:12px;min-width:42px;text-align:right}
+.dsc{font-size:12.5px;padding:4px 11px;min-height:0;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;margin-left:4px;cursor:pointer}.dsc.on{background:var(--soft);color:var(--navy);border-color:var(--navy);font-weight:600}
+.dv{font-family:Poppins;font-size:20px;font-weight:600;color:var(--navy)}
 .chk{width:20px;height:20px;min-height:0;accent-color:var(--navy)}
 .bulkbar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(1150px,96vw);z-index:40;background:#fff;border:1px solid var(--line,#d9dee4);border-top:3px solid var(--amber,#E3A22C);border-radius:10px;box-shadow:0 -4px 16px #0002;padding:10px 14px}
 .bulkbar .bkin{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -504,6 +508,31 @@ function barRows(groups, segs){
   return `<div class="rows">${groups.map(g=>`<div class="row"><span class="n" title="${esc(g.name)}">${esc(g.name)}</span><div class="track"><span class="seg" style="width:${(g.t/mx*78).toFixed(2)}%">${segs.map(s=>g[s]?`<i style="background:${SCOL[s]||'#0F5B8E'};width:${(g[s]/g.t*100).toFixed(2)}%" title="${esc(s)}: ${fM(g[s])}M"></i>`:'').join('')}</span><b>${fM(g.t)}M · ${plural(+g.n.toFixed(1),'deal')}</b></div></div>`).join('')}</div>`;
 }
 const legend = ss => `<div class="lg">${ss.map(s=>`<span><i class="sw" style="background:${SCOL[s]}"></i>${esc(s)}</span>`).join('')}</div>`;
+/* broker achievement on contracted deals, share of all contracted sales */
+function dashBrokers(rows){
+  const C = rows.filter(d => d.status==='Contracted'), V = d => num(d.selling_price)*wt(d), tot = C.reduce((t,d)=>t+V(d),0), m = new Map();
+  C.filter(d => d.broker && d.channel!=='Direct').forEach(d => { const g = m.get(d.broker) || {name:d.broker, n:0, v:0}; g.n += wt(d); g.v += V(d); m.set(d.broker, g); });
+  const G = [...m.values()].sort((a,b)=>b.v-a.v), bn = G.reduce((t,g)=>t+g.n,0), bv = G.reduce((t,g)=>t+g.v,0), pc = v => tot ? v/tot*100 : 0;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3>Broker achievement</h3><span class="small mute">Contracted · share of all contracted sales</span></div>
+    ${G.length ? `<table class="dtab"><thead><tr><th>Broker</th><th class="r">Deals</th><th class="r">Value</th><th style="width:34%">Share</th></tr></thead><tbody>
+    ${G.map(g=>`<tr><td>${esc(g.name)}</td><td class="r">${+g.n.toFixed(1)}</td><td class="r">${fM(g.v)}M</td><td><div class="shr"><i><s style="width:${Math.min(100,pc(g.v)).toFixed(1)}%"></s></i><span>${pc(g.v).toFixed(1)}%</span></div></td></tr>`).join('')}
+    </tbody><tfoot><tr><td>All brokers</td><td class="r">${+bn.toFixed(1)}</td><td class="r">${fM(bv)}M</td><td>${pc(bv).toFixed(1)}% of ${fM(tot)}M</td></tr></tfoot></table>` : '<div class="empty small">No contracted broker deals here.</div>'}</div>`;
+}
+/* discounts (list price − selling price) on all active deals, and who gave them */
+function dashDisc(act){
+  const by = S.dsc || 'sales', P = act.filter(d => num(d.list_price) > 0), D = d => Math.max(0, num(d.list_price) - num(d.selling_price));
+  const tot = P.reduce((t,d)=>t+D(d)*wt(d),0), lp = P.reduce((t,d)=>t+num(d.list_price)*wt(d),0), m = new Map();
+  for (const d of P) { const who = by==='broker' ? [d.broker && d.channel!=='Direct' ? d.broker : (d.channel==='Employee' ? 'Employee sales' : 'Direct (no broker)')] : list(d[by]); const ks = who.length ? who : ['(Not set)'];
+    for (const k of ks) { const g = m.get(k) || {name:k, n:0, dsc:0, lp:0}, w = wt(d)/ks.length; g.n += w; g.dsc += D(d)*w; g.lp += num(d.list_price)*w; m.set(k, g); } }
+  const G = [...m.values()].filter(g => g.dsc > 0.5).sort((a,b)=>b.dsc-a.dsc), avg = lp ? tot/lp*100 : 0, miss = act.length - P.length;
+  const chip = (k,l) => `<button class="dsc${by===k?' on':''}" type="button" data-k="${k}" aria-pressed="${by===k}">${l}</button>`;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3>Discounts</h3><span>${chip('sales','Salesperson')}${chip('managers','Manager')}${chip('broker','Broker')}</span></div>
+    <div style="display:flex;gap:22px;margin:8px 0 6px"><div><div class="dv">${fM(tot)}M</div><div class="small mute">total below list price</div></div><div><div class="dv">${avg.toFixed(1)}%</div><div class="small mute">average discount · ${plural(+P.reduce((t,d)=>t+wt(d),0).toFixed(1),'active deal')}</div></div></div>
+    ${G.length ? `<table class="dtab"><thead><tr><th>Who</th><th class="r">Deals</th><th class="r">Discount</th><th class="r">Avg %</th></tr></thead><tbody>
+    ${G.map(g=>{ const a = g.lp ? g.dsc/g.lp*100 : 0; return `<tr><td>${esc(g.name)}</td><td class="r">${+g.n.toFixed(1)}</td><td class="r">${fM2(g.dsc)}M</td><td class="r" style="${a>avg+1?'color:var(--bad);font-weight:600':''}">${a.toFixed(1)}%</td></tr>`; }).join('')}
+    </tbody></table>` : '<div class="empty small">No discounts here.</div>'}
+    <div class="small mute" style="margin-top:6px">Discount = list price − selling price, active deals (cancelled excluded)${by==='broker'?'':' · shared deals split equally'}${miss>0?` · ${plural(miss,'deal')} without a list price not counted`:''}</div></div>`;
+}
 function dashboard(){
   const rows = filtered(), act = rows.filter(d=>d.status!=='Cancelled'), sum = a => a.reduce((t,d)=>t+num(d.selling_price)*wt(d),0), cnt = a => +a.reduce((t,d)=>t+wt(d),0).toFixed(1);
   const tot = sum(act), by = s => rows.filter(d=>d.status===s), con = rows.filter(earned);
@@ -526,13 +555,11 @@ function dashboard(){
     <div class="card kpi"><div class="l">Contracted</div><div class="v">${fM(sum(con))}<small>M</small></div><div class="s">${plural(cnt(con),'deal')} · ${tot?(sum(con)/tot*100).toFixed(1):0}% of value</div></div>
     <div class="card kpi"><div class="l">Pipeline (not contracted)</div><div class="v">${fM(tot-sum(con))}<small>M</small></div><div class="s">${plural(+(cnt(act)-cnt(con)).toFixed(1),'deal')}</div></div>
     <div class="card kpi"><div class="l">Avg. discount on contracted</div><div class="v">${(disc*100).toFixed(1)}<small>%</small></div><div class="s">below list price</div></div>
-    <div class="card kpi"><div class="l">Commission eligible now</div><div class="v">${fM2(due)}<small>M</small></div><div class="s">${fM2(unpaid)}M of it not paid yet</div></div>
-    ${(() => { const mo = S.f.month || todayISO().slice(0,7), P = (S.payments||[]).filter(p => (p.date||'').slice(0,7)===mo && (!S.f.project || ((S.deals.find(d=>d.id===p.deal_id)||{}).project===S.f.project)));
-      const v = P.reduce((t,p)=>t+num(p.egp),0); return `<div class="card kpi"><div class="l">Collected · ${esc(mLabel(mo))}</div><div class="v">${fM2(v)}<small>M</small></div><div class="s">${plural(P.length,'payment')} from clients</div></div>`; })()}
     <div class="card kpi"><div class="l">Cancelled</div><div class="v">${fM(sum(by('Cancelled')))}<small>M</small></div><div class="s">${plural(cnt(by('Cancelled')),'deal')}</div></div>
   </div>
-  ${tenCard()}
   <div class="grid2">
+    ${dashBrokers(rows)}
+    ${dashDisc(act)}
     <div class="card"><h3>Value by status</h3>${barRows(statusG,STATUSES)}</div>
     <div class="card"><h3>By month (reservation date)</h3>${barRows(monG,PIPE)}${legend(PIPE)}</div>
     <div class="card"><h3>Salespeople</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'sales'),PIPE)}${legend(PIPE)}</div>
@@ -543,7 +570,6 @@ function dashboard(){
       return `<div class="card"><h3>Contracts in progress</h3><div class="small mute">${plural(cd.length,'contract')} not delivered yet${late.length?` · <b style="color:var(--bad)">${late.length} stuck over ${LATE_DAYS} days</b>`:''}</div>
       <div style="display:grid;gap:6px;margin-top:10px">${CWAIT.map(w => { const n = cd.filter(d => ctLabel(d)===w).length; return `<a href="#deals" class="ctGo" data-ct="${w}" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><span>${w}</span><b>${n}</b></a>`; }).join('')}
       ${late.length?`<a href="#deals" class="ctGo" data-ct="Late" style="display:flex;justify-content:space-between;text-decoration:none;color:var(--bad);padding:8px 10px;border:1px solid var(--bad);border-radius:8px"><span>Late (over ${LATE_DAYS} days in the same step)</span><b>${late.length}</b></a>`:''}</div></div>`; })()}
-    <div class="card"><h3>Brokers &amp; sources</h3>${barRows([...brk.values()].sort((a,b)=>b.t-a.t),['Contracted'])}</div>
   </div>`;
 }
 
@@ -2274,7 +2300,7 @@ const onF = () => { document.querySelectorAll('.pfsel').forEach(x=>x.onchange=()
 const bind = {
   clients(){ const q=$('#cQ'); q.oninput=()=>{S.cq=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#cQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newCli').onclick=()=>clientForm(); document.querySelectorAll('tr.cli').forEach(tr=>tr.onclick=()=>clientForm(S.clients.find(c=>c.id===tr.dataset.id))); },
-  dashboard(){ onF(); $('#rptBtn').onclick = reportOpen; document.querySelectorAll('.tenRow').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id))); document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
+  dashboard(){ onF(); $('#rptBtn').onclick = reportOpen; document.querySelectorAll('.dsc').forEach(b => b.onclick = () => { S.dsc = b.dataset.k; render(); }); document.querySelectorAll('.tenRow').forEach(tr => tr.onclick = () => dealForm(S.deals.find(d=>d.id===tr.dataset.id))); document.querySelectorAll('.ctGo').forEach(a => a.onclick = () => { S.f.ct = a.dataset.ct; S.f.status = ''; }); },
   deals(){ onF(); const q=$('#fQ'); q.oninput=()=>{S.f.q=q.value; clearTimeout(bind.t); bind.t=setTimeout(()=>{render(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length);},250);};
     $('#newDeal').onclick=()=>dealForm();
     document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>dealForm(S.deals.find(d=>d.id===tr.dataset.id)));
