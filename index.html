@@ -499,7 +499,7 @@ function filtered(){ return S.deals.filter(d => (!S.f.month || resMonth(d)===S.f
 function split(rows, key){
   const m = new Map();
   for (const d of rows) { const ppl = list(d[key]); const sh = PF.some(([f])=>S.f[f]) ? wt(d)/(ppl.length||1)*((PF.find(([f])=>S.f[f])[1]===key)?(ppl.length||1)/1:1) : (ppl.length ? 1/ppl.length : 1);
-    for (const p of (ppl.length?ppl:['(Unassigned)'])) { const g = m.get(p) || {name:p,n:0,t:0}; g.n+=sh; g.t+=num(d.selling_price)*sh; g[d.status]=(g[d.status]||0)+num(d.selling_price)*sh; m.set(p,g); } }
+    for (const p of ppl) { const g = m.get(p) || {name:p,n:0,t:0}; g.n+=sh; g.t+=num(d.selling_price)*sh; g[d.status]=(g[d.status]||0)+num(d.selling_price)*sh; m.set(p,g); } }
   const own = PF.find(([f,k])=>k===key && S.f[f]);
   return [...m.values()].filter(g=>!own || g.name===S.f[own[0]]).sort((a,b)=>b.t-a.t);
 }
