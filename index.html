@@ -563,9 +563,9 @@ function dashboard(){
     <div class="card"><h3>Salespeople</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'sales'),PIPE)}${legend(PIPE)}</div>
     <div class="card"><h3>Teams by manager</h3><div class="small mute">Shared deals count 50/50</div>${barRows(split(act,'managers'),PIPE)}${legend(PIPE)}</div>
     <div class="card"><h3>Directors</h3>${barRows(split(act,'directors'),PIPE)}${legend(PIPE)}</div>
-    ${(() => { const cd = rows.filter(d => d.status!=='Cancelled' && ctOn(d) && ctNext(d) < 4); if (!cd.length) return '';
+    ${(() => { const cd = S.deals.filter(d => (!S.f.project || d.project===S.f.project) && pf(d) && d.status!=='Cancelled' && ctOn(d) && ctNext(d) < 4); if (!cd.length) return ''; /* all open contracts, whatever the month filter */
       const late = cd.filter(ctLate);
-      return `<div class="card"><h3>Contracts in progress</h3><div class="small mute">${plural(cd.length,'contract')} not delivered yet${late.length?` · <b style="color:var(--bad)">${late.length} stuck over ${LATE_DAYS} days</b>`:''}</div>
+      return `<div class="card"><h3>Contracts in progress</h3><div class="small mute">${plural(cd.length,'contract')} not delivered yet · all dates${late.length?` · <b style="color:var(--bad)">${late.length} stuck over ${LATE_DAYS} days</b>`:''}</div>
       <div style="display:grid;gap:6px;margin-top:10px">${CWAIT.map(w => { const n = cd.filter(d => ctLabel(d)===w).length; return `<a href="#deals" class="ctGo" data-ct="${w}" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><span>${w}</span><b>${n}</b></a>`; }).join('')}
       ${late.length?`<a href="#deals" class="ctGo" data-ct="Late" style="display:flex;justify-content:space-between;text-decoration:none;color:var(--bad);padding:8px 10px;border:1px solid var(--bad);border-radius:8px"><span>Late (over ${LATE_DAYS} days in the same step)</span><b>${late.length}</b></a>`:''}</div></div>`; })()}
     ${dashBrokers(rows)}
